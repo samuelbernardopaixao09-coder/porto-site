@@ -1,0 +1,43 @@
+name: Baixar arquivos do site antigo
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/baixar-arquivos.yml']
+permissions:
+  contents: write
+jobs:
+  baixar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar e converter
+        run: |
+          set -e
+          pip install --quiet pillow
+          mkdir -p img
+          B=https://portocomunicacao.com
+          curl -fsSL "$B/assets/styles-Bx8MqjqU.css" -o styles.css
+          curl -fsSL "$B/favicon.png" -o favicon.png || true
+          curl -fsSL "$B/__l5e/assets-v1/cef9ead0-78d7-4a7a-b730-6a4e86e9ab86/logo-porto.svg" -o img/logo-porto.svg
+          curl -fsSL "$B/__l5e/assets-v1/0be639cd-0d6b-470c-8376-fa40db09c6d2/porto-apresentacao.mp4" -o img/porto-apresentacao.mp4
+          mkdir -p /tmp/orig
+          for p in ad7374ae-8a9d-4dee-88e6-04b98c8274bd/porto-fachada-4k.jpg c4b97b52-013a-4892-88a7-27f8f56ca3c1/porto-letreiro-fachada-taberneiro.png 922dea8a-9e23-4752-9012-1fb4ed7c8a17/porto-sinalizacao-corporativa.png 220b6fa5-78c0-4306-aabb-ab86a53a568e/porto-totem-identificacao.png 8c0467e2-44dc-4cf4-8016-206a6997d260/porto-impressao-equipe.png f0317054-b5ab-4d7d-9917-5235f32a71ad/porto-equipamento-equipe.png; do
+            curl -fsSL "$B/__l5e/assets-v1/$p" -o "/tmp/orig/$(basename $p)"
+          done
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+          for f in os.listdir('/tmp/orig'):
+              im=Image.open('/tmp/orig/'+f); im.load()
+              mx=2400 if '4k' in f else 1400
+              im.thumbnail((mx,mx))
+              if im.mode not in ('RGB','RGBA'): im=im.convert('RGBA')
+              out='img/'+os.path.splitext(f)[0]+'.webp'
+              im.save(out,'WEBP',quality=84,method=6)
+              print(out, os.path.getsize(out))
+          PY
+          ls -la . img
+      - name: Salvar no repositório
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: Arquivos do site (imagens, video, estilos)
