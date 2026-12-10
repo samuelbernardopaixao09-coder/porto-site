@@ -324,6 +324,11 @@
 /* ---------- TOTEM 3D ---------- */
 (function () {
   var stage = document.getElementById('totemStage'); if (!stage || !window.PortoTotem) return;
+  if (!document.getElementById('totBanner')) {
+    var sp = stage.closest('section') ? stage.closest('section').querySelector('.tspecs') : document.querySelector('.tspecs');
+    if (sp) sp.insertAdjacentHTML('beforebegin', '<div class="tbanner"><p class="tb-h">Banner das caixas</p><div class="tb-chips" role="radiogroup" aria-label="Modelo do banner" id="totBanner"><button type="button" role="radio" aria-checked="true" data-v="sinalizacao">Sinalização</button><button type="button" role="radio" aria-checked="false" data-v="institucional">Institucional</button><button type="button" role="radio" aria-checked="false" data-v="evento">Evento</button><label class="tb-up" role="radio" aria-checked="false" data-v="arte"><input type="file" accept="image/*" id="totArte" hidden>Sua arte</label></div><input class="inp tb-title" id="totTitle" type="text" maxlength="40" placeholder="Título do banner (ex.: Bem-vindo, Feira 2026)"><p class="tb-note" id="totNote">A arte enviada aparece só aqui na sua tela — não é enviada para ninguém.</p></div>');
+    var th = document.querySelector('#totem h2'); if (th) th.textContent = 'Veja o totem por dentro, a montagem e o banner aplicado';
+  }
   var list = document.getElementById('totSteps'), api = null, started = false;
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   PortoTotem.steps.forEach(function (s, i) {
