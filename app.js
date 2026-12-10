@@ -320,3 +320,36 @@
     a.addEventListener('click', function () { wizard.prefill({ servico: [a.dataset.servico] }); });
   });
 })();
+
+/* ---------- TOTEM 3D ---------- */
+(function () {
+  var stage = document.getElementById('totemStage'); if (!stage || !window.PortoTotem) return;
+  var list = document.getElementById('totSteps'), api = null, started = false;
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  PortoTotem.steps.forEach(function (s, i) {
+    var li = document.createElement('li');
+    li.innerHTML = '<button type="button"><span class="n">' + (i + 1) + '</span><span><strong></strong><p></p></span></button>';
+    li.querySelector('strong').textContent = s.t; li.querySelector('p').textContent = s.d;
+    li.querySelector('button').addEventListener('click', function () { if (api) api.step(i + 1); });
+    list.appendChild(li);
+  });
+  function mark(n) { [].forEach.call(list.children, function (li, i) { li.classList.toggle('done', i < n - 1); li.classList.toggle('on', i === n - 1); }); }
+  mark(5);
+  function start() {
+    if (started) return; started = true; stage.classList.add('loading3d');
+    PortoTotem.mount(document.getElementById('totem3d'), { onStep: mark, onEnd: function () { playBtn.querySelector('span').textContent = 'Ver montagem de novo'; } }).then(function (a) {
+      api = a; stage.classList.remove('loading3d'); stage.classList.add('ready');
+    }).catch(function () { stage.classList.remove('loading3d'); stage.innerHTML = '<img src="img/porto-totem-identificacao.webp" alt="Totem de identificação" style="width:100%;height:100%;object-fit:cover">'; });
+  }
+  if ('IntersectionObserver' in window) new IntersectionObserver(function (e, o) { if (e[0].isIntersecting) { o.disconnect(); start(); } }, { rootMargin: '400px 0px' }).observe(stage); else start();
+  var playBtn = document.getElementById('totPlay');
+  playBtn.addEventListener('click', function () { if (api) { document.getElementById('totem3d').classList.add('touched'); api.play(); } });
+  function toggle(id, fn) { var b = document.getElementById(id); b.addEventListener('click', function () { var on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); if (api) api[fn](on); }); }
+  toggle('totXray', 'xray'); toggle('totDims', 'dims');
+  document.getElementById('totQuote').addEventListener('click', function () {
+    var f = document.getElementById('wizard'); if (!f) return;
+    var c = f.querySelector('input[name="servico"][value="Totem"]'); if (c) c.checked = true;
+    var d = f.elements.detalhes; if (d && !d.value) d.value = 'Totem 2,50 m: base em ACM Cinza RAL 9006 com estrutura interna em alumínio e caixas em ACM Pantone 412C (750 × 1750 mm) frente e verso.';
+    try { f.dispatchEvent(new Event('input')); } catch (e) {}
+  });
+})();
