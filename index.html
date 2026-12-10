@@ -31,6 +31,7 @@
     <nav class="nav" aria-label="Navegação principal">
       <a href="#solucoes">Soluções</a>
       <a href="#simulador">Simulador</a>
+      <a href="#totem">Totem 3D</a>
       <a href="#portfolio">Portfólio</a>
       <a href="#processo">Como funciona</a>
       <a href="#quem-somos">A Porto</a>
@@ -42,7 +43,7 @@
     </div>
   </div>
   <div class="mobile-menu" id="menu-movel" hidden>
-    <a href="#solucoes">Soluções</a><a href="#simulador">Simulador de letreiro</a><a href="#portfolio">Portfólio</a><a href="#processo">Como funciona</a><a href="#quem-somos">A Porto</a><a href="#orcamento" class="btn btn-primary">Pedir orçamento</a>
+    <a href="#solucoes">Soluções</a><a href="#simulador">Simulador de letreiro</a><a href="#totem">Totem 3D</a><a href="#portfolio">Portfólio</a><a href="#processo">Como funciona</a><a href="#quem-somos">A Porto</a><a href="#orcamento" class="btn btn-primary">Pedir orçamento</a>
   </div>
 </header>
 
@@ -178,6 +179,39 @@
         <label class="fl" for="simSize">Tamanho na fachada</label>
         <input id="simSize" type="range" min="60" max="100" value="82" class="range">
         <button type="button" class="btn btn-primary btn-block" id="simQuote">Quero um orçamento deste letreiro <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TOTEM 3D -->
+<section class="section totem-section" id="totem">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="eyebrow">Totem em ACM</p>
+      <h2>Veja o totem por dentro e como ele é montado</h2>
+      <p class="lead">Estrutura em alumínio escondida, revestimento em ACM e caixas removíveis para manutenção. Gire o modelo, veja por dentro e acompanhe a montagem passo a passo.</p>
+    </div>
+    <div class="totem reveal">
+      <div class="totem-stage" id="totemStage">
+        <div class="totem3d" id="totem3d" aria-label="Totem em 3D: arraste para girar"></div>
+        <div class="sim3d-loading totem-loading" aria-hidden="true"><span></span>Carregando totem 3D…</div>
+        <p class="sim3d-hint totem-hint" aria-hidden="true">Arraste para girar · pinça ou roda para zoom</p>
+        <div class="totem-tools">
+          <button type="button" class="tbtn" id="totPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><span>Ver montagem</span></button>
+          <button type="button" class="tbtn" id="totXray" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Ver por dentro</span></button>
+          <button type="button" class="tbtn" id="totDims" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l14-14 4 4L7 21H3z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg><span>Medidas</span></button>
+        </div>
+      </div>
+      <div class="totem-panel">
+        <ol class="tsteps" id="totSteps"></ol>
+        <dl class="tspecs">
+          <div><dt>Altura</dt><dd>2,50 m</dd></div>
+          <div><dt>Caixas</dt><dd>750 × 1750 mm</dd></div>
+          <div><dt>Base</dt><dd>ACM Cinza RAL 9006</dd></div>
+          <div><dt>Caixas</dt><dd>ACM Pantone 412C</dd></div>
+        </dl>
+        <a href="#orcamento" class="btn btn-primary btn-block" id="totQuote">Orçar este totem <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       </div>
     </div>
   </div>
@@ -398,6 +432,7 @@
 </div>
 
 <script src="sign3d.js" defer></script>
+<script src="totem3d.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>
