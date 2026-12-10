@@ -69,14 +69,35 @@
 
   /* ---------- texto → formas 3D ---------- */
   function lineShapes(font, text) {
-    var path = font.getPath(text, 0, 0, 1, { kerning: true }), sp = new THREE.ShapePath();
-    path.commands.forEach(function (c) {
-      if (c.type === 'M') sp.moveTo(c.x, -c.y);
-      else if (c.type === 'L') sp.lineTo(c.x, -c.y);
-      else if (c.type === 'Q') sp.quadraticCurveTo(c.x1, -c.y1, c.x, -c.y);
-      else if (c.type === 'C') sp.bezierCurveTo(c.x1, -c.y1, c.x2, -c.y2, c.x, -c.y);
+    /* forma por glifo, separando contorno e furo por contenção (independe do sentido do traço da fonte) */
+    var out = [];
+    font.getPaths(text, 0, 0, 1, { kerning: true }).forEach(function (gp) {
+      var paths = [], cur = null;
+      gp.commands.forEach(function (c) {
+        if (c.type === 'M') { cur = new THREE.Path(); cur.moveTo(c.x, -c.y); paths.push(cur); }
+        else if (!cur) return;
+        else if (c.type === 'L') cur.lineTo(c.x, -c.y);
+        else if (c.type === 'Q') cur.quadraticCurveTo(c.x1, -c.y1, c.x, -c.y);
+        else if (c.type === 'C') cur.bezierCurveTo(c.x1, -c.y1, c.x2, -c.y2, c.x, -c.y);
+      });
+      var info = paths.map(function (pth) {
+        var pts = pth.getPoints(6); if (pts.length < 3) return null;
+        var a = 0; for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j].x - pts[i].x) * (pts[j].y + pts[i].y);
+        return { p: pth, pts: pts, area: Math.abs(a / 2) };
+      }).filter(function (x) { return x && x.area > 1e-6; }).sort(function (x, y) { return y.area - x.area; });
+      function inside(pt, poly) { var c = false; for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) { var xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y; if (((yi > pt.y) !== (yj > pt.y)) && (pt.x < (xj - xi) * (pt.y - yi) / (yj - yi) + xi)) c = !c; } return c; }
+      function probe(pts) { var m = pts[0]; for (var i = 1; i < pts.length; i++) if (pts[i].x < m.x) m = pts[i]; return { x: m.x + 1e-4, y: m.y }; }
+      info.forEach(function (c, i) {
+        var pr = probe(c.pts), parents = [];
+        for (var k = 0; k < i; k++) if (info[k].area > c.area && inside(pr, info[k].pts)) parents.push(info[k]);
+        c.depth = parents.length; c.parent = parents.length ? parents[parents.length - 1] : null;
+      });
+      info.forEach(function (c) {
+        if (c.depth % 2 === 0) { var s = new THREE.Shape(); s.curves = c.p.curves; s.currentPoint = c.p.currentPoint; c.shape = s; out.push(s); }
+      });
+      info.forEach(function (c) { if (c.depth % 2 === 1 && c.parent && c.parent.shape) c.parent.shape.holes.push(c.p); });
     });
-    return sp.toShapes(false);
+    return out;
   }
 
   function create(container, onError) {
@@ -153,7 +174,7 @@
       disposeGroup();
       var lines = [state.l1 || 'Sua Marca'];
       if (state.l2) lines.push(state.l2);
-      var depth = { caixa: 0.24, backlight: 0.16, neon: 0.05, aco: 0.12 }[state.estilo];
+      var depth = { caixa: 0.16, backlight: 0.12, neon: 0.05, aco: 0.1 }[state.estilo];
       var standoff = state.estilo === 'backlight' ? 0.16 : 0.03;
       var allGeo = [], haloGeo = [], y = 0, widths = [];
       lines.forEach(function (txt, i) {
@@ -161,22 +182,47 @@
         if (!shapes.length) return;
         var g = new THREE.ExtrudeGeometry(shapes, { depth: depth, curveSegments: mobile ? 6 : 9, bevelEnabled: state.estilo !== 'neon', bevelThickness: 0.012, bevelSize: 0.008, bevelSegments: 2 });
         g.computeBoundingBox();
-        var bb = g.boundingBox, w = bb.max.x - bb.min.x;
-        g.translate(-bb.min.x - w / 2, 0, 0); g.scale(scale, scale, 1);
+        var bb = g.boundingBox, w = bb.max.x - bb.min.x, dx = -bb.min.x - w / 2;
+        g.translate(dx, 0, 0); g.scale(scale, scale, 1);
         y -= (i === 0 ? 0.74 : 0.6) * (i === 0 ? 1 : 1);
         g.translate(0, y, 0);
         allGeo.push(g); widths.push(w * scale);
-        if (state.estilo === 'backlight' || state.estilo === 'caixa') {
-          var hg = new THREE.ShapeGeometry(shapes, 6); hg.translate(-bb.min.x - w / 2, 0, 0); hg.scale(scale, scale, 1); hg.translate(0, y, 0); haloGeo.push(hg);
-        }
+        haloGeo.push({ txt: txt, dx: dx, y: y, s: scale });
         y -= 0.2;
       });
       allGeo.forEach(function (g) {
         var mesh = new THREE.Mesh(g, [faceMat, sideMat]); mesh.castShadow = true; mesh.receiveShadow = true; mesh.position.z = standoff; signGroup.add(mesh);
       });
-      haloGeo.forEach(function (hg) {
-        var hm = new THREE.Mesh(hg, haloMat); hm.position.z = -0.08; hm.scale.set(1.0, 1.0, 1); signGroup.add(hm); halo = hm;
-      });
+      if (state.estilo === 'backlight' && allGeo.length) {
+        /* halo difuso desenhado na parede (não uma cópia nítida das letras) */
+        var ub = new THREE.Box3(); allGeo.forEach(function (g) { g.computeBoundingBox(); ub.union(g.boundingBox); });
+        var m = 0.55, x0 = ub.min.x - m, x1 = ub.max.x + m, y0 = ub.min.y - m, y1 = ub.max.y + m;
+        /* desfoque por reamostragem: desenha as letras em baixa resolução e amplia (funciona em qualquer navegador) */
+        function layer(res) {
+          var c = document.createElement('canvas'); c.width = Math.max(4, Math.ceil((x1 - x0) * res)); c.height = Math.max(4, Math.ceil((y1 - y0) * res));
+          var g2 = c.getContext('2d'); g2.fillStyle = '#fff';
+          haloGeo.forEach(function (L) {
+            var pth = new Path2D(), cmds = fontRef.getPath(L.txt, 0, 0, 1, { kerning: true }).commands;
+            var X = function (x) { return ((x + L.dx) * L.s - x0) * res; }, Y = function (yy) { return (y1 - (-yy * L.s + L.y)) * res; };
+            cmds.forEach(function (c) {
+              if (c.type === 'M') pth.moveTo(X(c.x), Y(c.y)); else if (c.type === 'L') pth.lineTo(X(c.x), Y(c.y));
+              else if (c.type === 'Q') pth.quadraticCurveTo(X(c.x1), Y(c.y1), X(c.x), Y(c.y));
+              else if (c.type === 'C') pth.bezierCurveTo(X(c.x1), Y(c.y1), X(c.x2), Y(c.y2), X(c.x), Y(c.y)); else if (c.type === 'Z') pth.closePath();
+            });
+            g2.fill(pth, 'nonzero');
+          });
+          return c;
+        }
+        var k = Math.min(64, 1024 / (x1 - x0)), cw = Math.ceil((x1 - x0) * k), ch = Math.ceil((y1 - y0) * k);
+        var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+        var cx = cv.getContext('2d'); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+        [[2.5, 1], [5, 1], [9, 0.7]].forEach(function (L) { cx.globalAlpha = L[1]; cx.drawImage(layer(L[0]), 0, 0, cw, ch); });
+        var tex = new THREE.CanvasTexture(cv);
+        var hm = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), haloMat);
+        hm.position.set((x0 + x1) / 2, (y0 + y1) / 2, -0.075);
+        if (haloMat.map) haloMat.map.dispose(); haloMat.map = tex; haloMat.needsUpdate = true;
+        signGroup.add(hm); halo = hm;
+      }
       /* espaçadores visíveis de lado (como na instalação real) */
       if (state.estilo !== 'neon') {
         allGeo.forEach(function (g) {
@@ -198,7 +244,7 @@
     }
     function materials() {
       var c = new THREE.Color(state.cor), dark = c.getHSL({}).l < 0.15;
-      var white = new THREE.Color('#f2f3f5');
+      var white = new THREE.Color('#c4c8ce');
       faceMat.envMap = sideMat.envMap = null; faceMat.metalness = sideMat.metalness = 0; faceMat.roughness = 0.35; sideMat.roughness = 0.45;
       if (state.estilo === 'caixa') { faceMat.color.copy(c); sideMat.color.copy(dark ? c : white); }
       else if (state.estilo === 'backlight') { faceMat.color.copy(c); sideMat.color.copy(c); faceMat.metalness = sideMat.metalness = 0.4; faceMat.envMap = sideMat.envMap = env; }
@@ -216,21 +262,22 @@
       hemi.intensity = 0.75 - 0.68 * k; sun.intensity = 1.6 * (1 - k) + 0.02;
       var faceGlow = 0, sideGlow = 0, haloOp = 0, washI = 0;
       if (state.estilo === 'caixa') { faceGlow = 1.5; sideGlow = 0.05; washI = 1.1; }
-      else if (state.estilo === 'backlight') { haloOp = 1; washI = 1.6; }
+      else if (state.estilo === 'backlight') { haloOp = 1; washI = 0; }
       else if (state.estilo === 'neon') { faceGlow = 2.4; sideGlow = 1.6; washI = 1.4; }
       else { washI = 0.6; }
       faceMat.emissive.copy(state.estilo === 'caixa' ? gc : gc); faceMat.emissiveIntensity = faceGlow * k;
       sideMat.emissive.copy(gc); sideMat.emissiveIntensity = sideGlow * k;
-      haloMat.color.copy(gc).multiplyScalar(2.2); haloMat.opacity = haloOp * k; haloMat.blending = THREE.AdditiveBlending;
+      haloMat.color.copy(gc).multiplyScalar(2.6); haloMat.opacity = haloOp * k; haloMat.blending = THREE.AdditiveBlending;
       if (halo) { halo.visible = haloOp > 0; }
       wash.color.copy(gc); wash.intensity = washI * k;
+      faceMat.envMapIntensity = sideMat.envMapIntensity = 1 - 0.92 * k;
       glassMat.emissive.set('#ffcf8a'); glassMat.emissiveIntensity = 0.06 * k;
       bloom.strength = (state.estilo === 'aco' ? 0.15 : 1.15) * k;
       if (state.estilo === 'aco' && k > 0) { wash.position.set(0, 2.6, 2.2); } else { wash.position.set(0, 0.2, 1.6); }
     }
 
     /* câmera inicial e movimento automático */
-    var sph = new THREE.Spherical(11, 1.5, -0.45), idle = true, t0 = performance.now();
+    var sph = new THREE.Spherical(11, 1.5, -0.3), idle = true, t0 = performance.now();
     function placeCam() { var v = new THREE.Vector3().setFromSpherical(sph).add(controls.target); camera.position.copy(v); camera.lookAt(controls.target); }
     placeCam(); controls.update();
     controls.addEventListener('start', function () { idle = false; container.classList.add('touched'); });
@@ -249,7 +296,7 @@
       raf = requestAnimationFrame(function frame(t) {
         if (!visible) return;
         if (Math.abs(mix - mixTarget) > 0.001) { mix += (mixTarget - mix) * 0.08; lights(); }
-        if (idle) { var e = (t - t0) / 1000; sph.theta = Math.sin(e * 0.32) * 0.75; sph.phi = 1.52 + Math.sin(e * 0.21) * 0.12; placeCam(); }
+        if (idle) { var e = (t - t0) / 1000; sph.theta = Math.sin(e * 0.32) * 0.6; sph.phi = 1.52 + Math.sin(e * 0.21) * 0.12; placeCam(); }
         controls.update();
         if (mix > 0.01) composer.render(); else renderer.render(scene, camera);
         raf = requestAnimationFrame(frame);
