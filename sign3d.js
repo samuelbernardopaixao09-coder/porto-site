@@ -1,0 +1,280 @@
+/* Porto Comunicação — letreiro 3D interativo (Three.js r128 + opentype.js) */
+(function () {
+  'use strict';
+  var BASE = window.PORTO3D_BASE || 'https://cdn.jsdelivr.net/npm/';
+  var LIBS = [
+    'three@0.128.0/build/three.min.js',
+    'three@0.128.0/examples/js/controls/OrbitControls.js',
+    'three@0.128.0/examples/js/shaders/CopyShader.js',
+    'three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js',
+    'three@0.128.0/examples/js/shaders/GammaCorrectionShader.js',
+    'three@0.128.0/examples/js/postprocessing/EffectComposer.js',
+    'three@0.128.0/examples/js/postprocessing/RenderPass.js',
+    'three@0.128.0/examples/js/postprocessing/ShaderPass.js',
+    'three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js',
+    'three@0.128.0/examples/js/environments/RoomEnvironment.js',
+    'opentype.js@1.3.4/dist/opentype.min.js'
+  ];
+  var FONT = BASE + '@fontsource/montserrat@5.0.18/files/montserrat-latin-800-normal.woff';
+
+  function loadScript(src) {
+    return new Promise(function (ok, fail) {
+      var s = document.createElement('script'); s.src = src; s.async = false;
+      s.onload = ok; s.onerror = function () { fail(new Error('falhou ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function loadAll() {
+    return LIBS.reduce(function (p, l) { return p.then(function () { return loadScript(BASE + l); }); }, Promise.resolve())
+      .then(function () { return new Promise(function (ok, fail) { opentype.load(FONT, function (err, f) { err ? fail(err) : ok(f); }); }); });
+  }
+  function webgl() { try { var c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl'))); } catch (e) { return false; } }
+
+  /* ---------- texturas da fachada ---------- */
+  function wallTexture(kind) {
+    var c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+    var g = c.getContext('2d'), i, j, x, y;
+    function noise(a) { for (i = 0; i < 9000; i++) { g.fillStyle = 'rgba(' + (Math.random() < .5 ? '0,0,0' : '255,255,255') + ',' + (Math.random() * a) + ')'; g.fillRect(Math.random() * 1024, Math.random() * 512, 2, 2); } }
+    if (kind === 'porcelanato') {
+      var tw = 1024 / 4, th = 512 / 4;
+      for (j = 0; j < 4; j++) for (i = 0; i < 4; i++) {
+        var l = 34 + Math.random() * 10; g.fillStyle = 'hsl(30,4%,' + l + '%)'; g.fillRect(i * tw, j * th, tw, th);
+        var gr = g.createLinearGradient(i * tw, j * th, (i + 1) * tw, (j + 1) * th); gr.addColorStop(0, 'rgba(255,255,255,.05)'); gr.addColorStop(1, 'rgba(0,0,0,.08)'); g.fillStyle = gr; g.fillRect(i * tw, j * th, tw, th);
+      }
+      noise(.06); g.strokeStyle = 'rgba(15,15,15,.75)'; g.lineWidth = 3;
+      for (i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * tw, 0); g.lineTo(i * tw, 512); g.stroke(); g.beginPath(); g.moveTo(0, i * th); g.lineTo(1024, i * th); g.stroke(); }
+    } else if (kind === 'grafite' || kind === 'branco') {
+      g.fillStyle = kind === 'grafite' ? '#3a3f47' : '#e9ecef'; g.fillRect(0, 0, 1024, 512);
+      var sh = g.createLinearGradient(0, 0, 0, 512); sh.addColorStop(0, 'rgba(255,255,255,.06)'); sh.addColorStop(1, 'rgba(0,0,0,.06)'); g.fillStyle = sh; g.fillRect(0, 0, 1024, 512);
+      g.strokeStyle = kind === 'grafite' ? 'rgba(0,0,0,.6)' : 'rgba(0,0,0,.18)'; g.lineWidth = 4;
+      for (i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 256, 0); g.lineTo(i * 256, 512); g.stroke(); }
+      for (i = 0; i <= 2; i++) { g.beginPath(); g.moveTo(0, i * 256); g.lineTo(1024, i * 256); g.stroke(); }
+    } else if (kind === 'madeira') {
+      for (x = 0; x < 1024; x += 32) {
+        var h = 22 + Math.random() * 6, s = 38 + Math.random() * 10, lv = 28 + Math.random() * 10;
+        g.fillStyle = 'hsl(' + h + ',' + s + '%,' + lv + '%)'; g.fillRect(x, 0, 26, 512);
+        for (y = 0; y < 40; y++) { g.strokeStyle = 'rgba(0,0,0,' + Math.random() * .12 + ')'; g.beginPath(); var xx = x + Math.random() * 26; g.moveTo(xx, 0); g.bezierCurveTo(xx + 3, 170, xx - 3, 340, xx + 2, 512); g.stroke(); }
+        g.fillStyle = '#1b120b'; g.fillRect(x + 26, 0, 6, 512);
+      }
+    } else {
+      g.fillStyle = '#8d9094'; g.fillRect(0, 0, 1024, 512); noise(.12);
+      g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 2;
+      for (i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 256, 0); g.lineTo(i * 256, 512); g.stroke(); }
+      g.beginPath(); g.moveTo(0, 256); g.lineTo(1024, 256); g.stroke();
+      g.fillStyle = 'rgba(0,0,0,.3)'; for (j = 0; j < 3; j++) for (i = 0; i < 5; i++) { g.beginPath(); g.arc(i * 256 + 30, j * 256 + 30, 5, 0, 7); g.fill(); }
+    }
+    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 8;
+    return t;
+  }
+
+  /* ---------- texto → formas 3D ---------- */
+  function lineShapes(font, text) {
+    var path = font.getPath(text, 0, 0, 1, { kerning: true }), sp = new THREE.ShapePath();
+    path.commands.forEach(function (c) {
+      if (c.type === 'M') sp.moveTo(c.x, -c.y);
+      else if (c.type === 'L') sp.lineTo(c.x, -c.y);
+      else if (c.type === 'Q') sp.quadraticCurveTo(c.x1, -c.y1, c.x, -c.y);
+      else if (c.type === 'C') sp.bezierCurveTo(c.x1, -c.y1, c.x2, -c.y2, c.x, -c.y);
+    });
+    return sp.toShapes(false);
+  }
+
+  function create(container, onError) {
+    var W = 16, H = 8, D = 0.7;
+    var renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    var mobile = matchMedia('(max-width:700px)').matches;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    var scene = new THREE.Scene();
+    var dayBg = new THREE.Color('#a9cbe9'), nightBg = new THREE.Color('#05080f');
+    scene.background = dayBg.clone();
+    scene.fog = new THREE.Fog(scene.background, 30, 60);
+    var pmrem = new THREE.PMREMGenerator(renderer);
+    var env = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+
+    var camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+    var controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false;
+    controls.minDistance = 4.5; controls.maxDistance = 17;
+    controls.minAzimuthAngle = -1.25; controls.maxAzimuthAngle = 1.25;
+    controls.minPolarAngle = 0.95; controls.maxPolarAngle = 1.95;
+    controls.rotateSpeed = 0.7;
+    controls.target.set(0, 0.2, 0);
+
+    /* luzes */
+    var hemi = new THREE.HemisphereLight('#dfefff', '#5b5348', 0.75); scene.add(hemi);
+    var sun = new THREE.DirectionalLight('#fff4e5', 1.6);
+    sun.position.set(-7, 9, 10); sun.castShadow = true;
+    sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
+    var sc = sun.shadow.camera; sc.left = -10; sc.right = 10; sc.top = 6; sc.bottom = -6; sc.near = 1; sc.far = 40; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
+    scene.add(sun);
+    var wash = new THREE.PointLight('#ffffff', 0, 9, 2); wash.position.set(0, 0.2, 1.6); scene.add(wash);
+
+    /* prédio */
+    var wallMat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.05 });
+    var wall = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), [wallMat, wallMat, wallMat, wallMat, wallMat, wallMat]);
+    wall.position.set(0, 0, -D / 2); wall.receiveShadow = true; scene.add(wall);
+    var trimMat = new THREE.MeshStandardMaterial({ color: '#d9dbde', roughness: 0.6 });
+    var cornice = new THREE.Mesh(new THREE.BoxGeometry(W + 0.3, 0.35, D + 0.3), trimMat); cornice.position.set(0, H / 2 + 0.17, -D / 2 + 0.05); cornice.castShadow = true; scene.add(cornice);
+    var glassMat = new THREE.MeshStandardMaterial({ color: '#2d4256', roughness: 0.12, metalness: 0.6, envMap: env, emissive: '#000000' });
+    var glass = new THREE.Mesh(new THREE.BoxGeometry(W, 2.2, D * 0.6), glassMat); glass.position.set(0, -H / 2 - 1.1, -D * 0.45); scene.add(glass);
+    var mullMat = new THREE.MeshStandardMaterial({ color: '#1a1d22', roughness: 0.5 });
+    for (var m = -W / 2; m <= W / 2 + 0.01; m += W / 8) { var mm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.2, 0.08), mullMat); mm.position.set(m, -H / 2 - 1.1, -D * 0.12); scene.add(mm); }
+    var ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 40), new THREE.MeshStandardMaterial({ color: '#6b6e73', roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -H / 2 - 2.2; ground.receiveShadow = true; scene.add(ground);
+
+    /* letreiro */
+    var signGroup = new THREE.Group(); signGroup.position.z = 0.09; scene.add(signGroup);
+    var faceMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.0 });
+    var sideMat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.0 });
+    var haloMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false });
+    var spacerMat = new THREE.MeshStandardMaterial({ color: '#888', metalness: .6, roughness: .4 });
+    var halo = null;
+
+    /* pós-processamento (brilho) */
+    var composer = new THREE.EffectComposer(renderer);
+    composer.addPass(new THREE.RenderPass(scene, camera));
+    var bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0, 0.55, 0.62);
+    composer.addPass(bloom);
+    composer.addPass(new THREE.ShaderPass(THREE.GammaCorrectionShader));
+
+    var state = { l1: 'Sua Marca', l2: '', estilo: 'caixa', cor: '#ffffff', fachada: 'porcelanato', aceso: false, size: 82 };
+    var mix = 0, mixTarget = 0; /* 0 = dia/apagado, 1 = noite/aceso */
+    var fontRef;
+
+    function disposeGroup() {
+      while (signGroup.children.length) { var o = signGroup.children.pop(); if (o.geometry) o.geometry.dispose(); }
+      halo = null;
+    }
+    function build() {
+      disposeGroup();
+      var lines = [state.l1 || 'Sua Marca'];
+      if (state.l2) lines.push(state.l2);
+      var depth = { caixa: 0.24, backlight: 0.16, neon: 0.05, aco: 0.12 }[state.estilo];
+      var standoff = state.estilo === 'backlight' ? 0.16 : 0.03;
+      var allGeo = [], haloGeo = [], y = 0, widths = [];
+      lines.forEach(function (txt, i) {
+        var scale = i === 0 ? 1 : 0.58, shapes = lineShapes(fontRef, txt);
+        if (!shapes.length) return;
+        var g = new THREE.ExtrudeGeometry(shapes, { depth: depth, curveSegments: mobile ? 6 : 9, bevelEnabled: state.estilo !== 'neon', bevelThickness: 0.012, bevelSize: 0.008, bevelSegments: 2 });
+        g.computeBoundingBox();
+        var bb = g.boundingBox, w = bb.max.x - bb.min.x;
+        g.translate(-bb.min.x - w / 2, 0, 0); g.scale(scale, scale, 1);
+        y -= (i === 0 ? 0.74 : 0.6) * (i === 0 ? 1 : 1);
+        g.translate(0, y, 0);
+        allGeo.push(g); widths.push(w * scale);
+        if (state.estilo === 'backlight' || state.estilo === 'caixa') {
+          var hg = new THREE.ShapeGeometry(shapes, 6); hg.translate(-bb.min.x - w / 2, 0, 0); hg.scale(scale, scale, 1); hg.translate(0, y, 0); haloGeo.push(hg);
+        }
+        y -= 0.2;
+      });
+      allGeo.forEach(function (g) {
+        var mesh = new THREE.Mesh(g, [faceMat, sideMat]); mesh.castShadow = true; mesh.receiveShadow = true; mesh.position.z = standoff; signGroup.add(mesh);
+      });
+      haloGeo.forEach(function (hg) {
+        var hm = new THREE.Mesh(hg, haloMat); hm.position.z = -0.08; hm.scale.set(1.0, 1.0, 1); signGroup.add(hm); halo = hm;
+      });
+      /* espaçadores visíveis de lado (como na instalação real) */
+      if (state.estilo !== 'neon') {
+        allGeo.forEach(function (g) {
+          g.computeBoundingBox(); var b = g.boundingBox, n = Math.max(2, Math.round((b.max.x - b.min.x) / 0.9));
+          for (var k = 0; k < n; k++) {
+            var cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, standoff + 0.09, 6), spacerMat);
+            cyl.rotation.x = Math.PI / 2; cyl.position.set(b.min.x + (k + .5) * (b.max.x - b.min.x) / n, (b.min.y + b.max.y) / 2, (standoff - 0.09) / 2); signGroup.add(cyl);
+          }
+        });
+      }
+      /* encaixa na fachada */
+      signGroup.scale.set(1, 1, 1); signGroup.position.y = 0; signGroup.updateMatrixWorld(true);
+      var box = new THREE.Box3().setFromObject(signGroup), sz = box.getSize(new THREE.Vector3());
+      var target = (W * 0.86) * (state.size / 100), s = Math.min(target / Math.max(sz.x, 0.01), (H * 0.62) / Math.max(sz.y, 0.01));
+      signGroup.scale.set(s, s, s); signGroup.updateMatrixWorld(true);
+      box.setFromObject(signGroup);
+      signGroup.position.y += -(box.min.y + box.max.y) / 2 + 0.4;
+      materials();
+    }
+    function materials() {
+      var c = new THREE.Color(state.cor), dark = c.getHSL({}).l < 0.15;
+      var white = new THREE.Color('#f2f3f5');
+      faceMat.envMap = sideMat.envMap = null; faceMat.metalness = sideMat.metalness = 0; faceMat.roughness = 0.35; sideMat.roughness = 0.45;
+      if (state.estilo === 'caixa') { faceMat.color.copy(c); sideMat.color.copy(dark ? c : white); }
+      else if (state.estilo === 'backlight') { faceMat.color.copy(c); sideMat.color.copy(c); faceMat.metalness = sideMat.metalness = 0.4; faceMat.envMap = sideMat.envMap = env; }
+      else if (state.estilo === 'neon') { faceMat.color.copy(c); sideMat.color.copy(c); }
+      else { faceMat.color.set('#d9dde2'); sideMat.color.set('#c3c8cf'); faceMat.metalness = sideMat.metalness = 1; faceMat.roughness = 0.22; sideMat.roughness = 0.3; faceMat.envMap = sideMat.envMap = env; }
+      faceMat.needsUpdate = sideMat.needsUpdate = true;
+      var tex = wallTexture(state.fachada); tex.repeat.set(state.fachada === 'madeira' ? 3 : 2, state.fachada === 'madeira' ? 1.5 : 2);
+      if (wallMat.map) wallMat.map.dispose(); wallMat.map = tex; wallMat.color.set('#ffffff'); wallMat.needsUpdate = true;
+      lights();
+    }
+    function glowColor() { var c = new THREE.Color(state.cor); return c.getHSL({}).l < 0.15 ? new THREE.Color('#ffffff') : c; }
+    function lights() {
+      var k = mix, gc = glowColor();
+      scene.background.copy(dayBg).lerp(nightBg, k); scene.fog.color.copy(scene.background);
+      hemi.intensity = 0.75 - 0.68 * k; sun.intensity = 1.6 * (1 - k) + 0.02;
+      var faceGlow = 0, sideGlow = 0, haloOp = 0, washI = 0;
+      if (state.estilo === 'caixa') { faceGlow = 1.5; sideGlow = 0.05; washI = 1.1; }
+      else if (state.estilo === 'backlight') { haloOp = 1; washI = 1.6; }
+      else if (state.estilo === 'neon') { faceGlow = 2.4; sideGlow = 1.6; washI = 1.4; }
+      else { washI = 0.6; }
+      faceMat.emissive.copy(state.estilo === 'caixa' ? gc : gc); faceMat.emissiveIntensity = faceGlow * k;
+      sideMat.emissive.copy(gc); sideMat.emissiveIntensity = sideGlow * k;
+      haloMat.color.copy(gc).multiplyScalar(2.2); haloMat.opacity = haloOp * k; haloMat.blending = THREE.AdditiveBlending;
+      if (halo) { halo.visible = haloOp > 0; }
+      wash.color.copy(gc); wash.intensity = washI * k;
+      glassMat.emissive.set('#ffcf8a'); glassMat.emissiveIntensity = 0.06 * k;
+      bloom.strength = (state.estilo === 'aco' ? 0.15 : 1.15) * k;
+      if (state.estilo === 'aco' && k > 0) { wash.position.set(0, 2.6, 2.2); } else { wash.position.set(0, 0.2, 1.6); }
+    }
+
+    /* câmera inicial e movimento automático */
+    var sph = new THREE.Spherical(11, 1.5, -0.45), idle = true, t0 = performance.now();
+    function placeCam() { var v = new THREE.Vector3().setFromSpherical(sph).add(controls.target); camera.position.copy(v); camera.lookAt(controls.target); }
+    placeCam(); controls.update();
+    controls.addEventListener('start', function () { idle = false; container.classList.add('touched'); });
+
+    function resize() {
+      var w = container.clientWidth, h = container.clientHeight; if (!w || !h) return;
+      renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(w, h);
+      camera.aspect = w / h; camera.fov = w / h < 1 ? 52 : 38; camera.updateProjectionMatrix();
+    }
+    var ro = window.ResizeObserver ? new ResizeObserver(resize) : null; if (ro) ro.observe(container); else window.addEventListener('resize', resize);
+
+    var visible = true, raf;
+    if ('IntersectionObserver' in window) new IntersectionObserver(function (e) { visible = e[0].isIntersecting; if (visible) loop(); }, { threshold: 0.01 }).observe(container);
+    function loop() {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(function frame(t) {
+        if (!visible) return;
+        if (Math.abs(mix - mixTarget) > 0.001) { mix += (mixTarget - mix) * 0.08; lights(); }
+        if (idle) { var e = (t - t0) / 1000; sph.theta = Math.sin(e * 0.32) * 0.75; sph.phi = 1.52 + Math.sin(e * 0.21) * 0.12; placeCam(); }
+        controls.update();
+        if (mix > 0.01) composer.render(); else renderer.render(scene, camera);
+        raf = requestAnimationFrame(frame);
+      });
+    }
+
+    return {
+      start: function (font) { fontRef = font; resize(); build(); loop(); },
+      update: function (s) {
+        var rebuild = s.l1 !== state.l1 || s.l2 !== state.l2 || s.estilo !== state.estilo || s.size !== state.size;
+        var mat = s.cor !== state.cor || s.fachada !== state.fachada;
+        Object.assign(state, s); mixTarget = state.aceso ? 1 : 0;
+        if (rebuild) build(); else if (mat) materials(); else lights();
+      },
+      reset: function () { idle = true; t0 = performance.now(); container.classList.remove('touched'); }
+    };
+  }
+
+  window.Porto3D = {
+    supported: webgl,
+    mount: function (container, initial) {
+      if (!webgl()) return Promise.reject(new Error('sem WebGL'));
+      return loadAll().then(function (font) {
+        var api = create(container); api.start(font); if (initial) api.update(initial); return api;
+      });
+    }
+  };
+})();
