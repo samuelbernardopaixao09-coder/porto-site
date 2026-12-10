@@ -334,11 +334,11 @@
     list.appendChild(li);
   });
   function mark(n) { [].forEach.call(list.children, function (li, i) { li.classList.toggle('done', i < n - 1); li.classList.toggle('on', i === n - 1); }); }
-  mark(5);
+  mark(6);
   function start() {
     if (started) return; started = true; stage.classList.add('loading3d');
     PortoTotem.mount(document.getElementById('totem3d'), { onStep: mark, onEnd: function () { playBtn.querySelector('span').textContent = 'Ver montagem de novo'; } }).then(function (a) {
-      api = a; stage.classList.remove('loading3d'); stage.classList.add('ready');
+      api = a; stage.classList.remove('loading3d'); stage.classList.add('ready'); if (typeof pushBanner === 'function') pushBanner();
     }).catch(function () { stage.classList.remove('loading3d'); stage.innerHTML = '<img src="img/porto-totem-identificacao.webp" alt="Totem de identificação" style="width:100%;height:100%;object-fit:cover">'; });
   }
   if ('IntersectionObserver' in window) new IntersectionObserver(function (e, o) { if (e[0].isIntersecting) { o.disconnect(); start(); } }, { rootMargin: '400px 0px' }).observe(stage); else start();
@@ -346,6 +346,18 @@
   playBtn.addEventListener('click', function () { if (api) { document.getElementById('totem3d').classList.add('touched'); api.play(); } });
   function toggle(id, fn) { var b = document.getElementById(id); b.addEventListener('click', function () { var on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); if (api) api[fn](on); }); }
   toggle('totXray', 'xray'); toggle('totDims', 'dims');
+  /* banner das caixas */
+  var bWrap = document.querySelector('.tbanner'), bGroup = document.getElementById('totBanner'), bTitle = document.getElementById('totTitle'), bFile = document.getElementById('totArte');
+  var banner = { kind: 'sinalizacao', title: '', img: null }, bt;
+  function pushBanner(look) { if (api) { api.banner(banner, look); if (bWrap) bWrap.classList.toggle('arte', banner.kind === 'arte'); } }
+  function pick(v) { [].forEach.call(bGroup.children, function (x) { x.setAttribute('aria-checked', String(x.dataset.v === v)); }); banner.kind = v; pushBanner(true); }
+  bGroup.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) pick(b.dataset.v); });
+  bFile.addEventListener('change', function () {
+    var f = bFile.files && bFile.files[0]; if (!f) return;
+    var r = new FileReader(); r.onload = function () { var im = new Image(); im.onload = function () { banner.img = im; pick('arte'); }; im.src = r.result; }; r.readAsDataURL(f);
+  });
+  bTitle.addEventListener('input', function () { banner.title = bTitle.value; clearTimeout(bt); bt = setTimeout(function () { pushBanner(true); }, 150); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { setTimeout(pushBanner, 600); });
   document.getElementById('totQuote').addEventListener('click', function () {
     var f = document.getElementById('wizard'); if (!f) return;
     var c = f.querySelector('input[name="servico"][value="Totem"]'); if (c) c.checked = true;
