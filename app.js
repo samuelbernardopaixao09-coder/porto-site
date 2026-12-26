@@ -12,7 +12,7 @@
 
   /* conversões em qualquer link de WhatsApp ou telefone */
   document.addEventListener('click', function (e) {
-    var a = e.target.closest('a'); if (!a) return;
+    var a = e.target.closest('a'); if (!a || a.closest('.wz-done')) return;
     var h = a.getAttribute('href') || '';
     if (/wa\.me|whatsapp/.test(h) || /^tel:/.test(h)) conv();
   });
@@ -384,8 +384,8 @@
       var msg = 'Olá! Vim pelo site e gostaria de um orçamento.\n\n' + rows(o, true).map(function (r) { return '*' + r[0] + ':* ' + r[1]; }).join('\n');
       conv();
       var url = 'https://wa.me/' + WA + '?text=' + encodeURIComponent(msg);
-      var w = window.open(url, '_blank', 'noopener');
-      if (!w) window.location.href = url;
+      var w = window.open(url, '_blank');
+      if (w) { try { w.opener = null; } catch (err) {} } else window.location.href = url;
       form.innerHTML = '<div class="wz-done"><div class="big">✅</div><h3>Pedido pronto!</h3><p>Abrimos o WhatsApp com tudo preenchido. É só tocar em enviar.<br>Se não abriu, <a href="' + url + '" target="_blank" rel="noopener" style="color:#7ab4f0;font-weight:600">clique aqui</a>.</p></div>';
       store(KEY, {});
     });
