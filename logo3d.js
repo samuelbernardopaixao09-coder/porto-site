@@ -119,10 +119,22 @@
     var lim = 70, sig = 10;
     for (i = 0; i < 6; i++) { var bons = (i < 2 ? sel : am).filter(function (a) { return res(a) < lim; }); if (bons.length < 40) break; co = ajusta(bons); var rs = bons.map(res).sort(function (a, b) { return a - b; }); sig = Math.max(3, rs[rs.length >> 1] * 1.2); lim = Math.max(16, Math.min(55, sig * 3.2)); }
     /* cores que a pessoa tocou no logo (média em volta do toque) */
-    var tq = (toques || []).map(function (t) { var X = Math.round(t[0] * (sw - 1)), Y = Math.round(t[1] * (sh - 1)), R = Math.max(1, Math.round(Math.max(sw, sh) / 700)), s = [0, 0, 0], q = 0; for (var j = -R; j <= R; j++) for (var i = -R; i <= R; i++) { var a = X + i, b = Y + j; if (a < 0 || b < 0 || a >= sw || b >= sh) continue; for (var c = 0; c < 3; c++) s[c] += sp[(b * sw + a) * 4 + c]; q++; } return s.map(function (v) { return v / q; }); });
+    var tq = (toques || []).map(function (t) { var X = Math.round(t[0] * (sw - 1)), Y = Math.round(t[1] * (sh - 1)), R = Math.max(1, Math.round(Math.max(sw, sh) / 700)), s = [0, 0, 0], q = 0;
+      var V = Math.max(2, Math.round(Math.max(sw, sh) * 0.008)), mel = 1e9, bx = X, by = Y;
+      for (var yy = -V; yy <= V; yy++) for (var xx = -V; xx <= V; xx++) { var a0 = X + xx, b0 = Y + yy; if (a0 < 1 || b0 < 1 || a0 > sw - 2 || b0 > sh - 2) continue; var o0 = (b0 * sw + a0) * 4, vr = 0; for (var cc = 0; cc < 3; cc++) vr += Math.abs(sp[o0 + cc] - sp[o0 + 4 + cc]) + Math.abs(sp[o0 + cc] - sp[o0 - 4 + cc]) + Math.abs(sp[o0 + cc] - sp[o0 + sw * 4 + cc]) + Math.abs(sp[o0 + cc] - sp[o0 - sw * 4 + cc]); vr += 14 * Math.hypot(xx, yy) / V; if (vr < mel) { mel = vr; bx = a0; by = b0; } }
+      X = bx; Y = by; for (var j = -R; j <= R; j++) for (var i = -R; i <= R; i++) { var a = X + i, b = Y + j; if (a < 0 || b < 0 || a >= sw || b >= sh) continue; for (var c = 0; c < 3; c++) s[c] += sp[(b * sw + a) * 4 + c]; q++; } return s.map(function (v) { return v / q; }); });
     var D = new Float32Array(n), m2 = [0, 0, 0], perto = tq.length ? new Float32Array(n) : null;
     for (c = 0; c < 3; c++) { m2[c] = Math.max(0, Math.min(255, co[c][0])); }
     for (y = 0; y < h; y++) for (x = 0; x < w; x++) { p = y * w + x; var B = base(x, y), s2 = 0; if (perto) { var mn = 1e9; for (j = 0; j < tq.length; j++) mn = Math.min(mn, Math.hypot(C[0][p] - tq[j][0], C[1][p] - tq[j][1], C[2][p] - tq[j][2])); perto[p] = mn; } for (c = 0; c < 3; c++) { var d = C[c][p] - valor(co[c], B); C[c][p] = d; s2 += d * d; } D[p] = Math.sqrt(s2); if (perto) D[p] = 255 * D[p] / Math.max(1, D[p] + 2.2 * perto[p]) * Math.min(1, D[p] / 14) * Math.max(0, Math.min(1, (125 - perto[p]) / 45)); }
+    /* sombra: se há parte clara e parte bem escura, e a escura é só o fundo mais apagado, ela é sombra */
+    if (!perto) {
+      var cl = 0, es = 0, luz = m2[0] * 0.3 + m2[1] * 0.59 + m2[2] * 0.11, nu = function (p) { return C[0][p] * 0.3 + C[1][p] * 0.59 + C[2][p] * 0.11; }, corE = [0, 0, 0];
+      for (i = 0; i < n; i += 3) if (D[i] > 40) { if (nu(i) > 0) cl++; else { es++; for (c = 0; c < 3; c++) corE[c] += m2[c] + C[c][i]; } }
+      if (es && cl > (cl + es) * 0.2) {
+        var me = corE.map(function (v) { return v / es; }), le = me[0] * 0.3 + me[1] * 0.59 + me[2] * 0.11, kf = le / Math.max(1, luz), tom = Math.hypot(me[0] - m2[0] * kf, me[1] - m2[1] * kf, me[2] - m2[2] * kf);
+        if (le < 75 && tom < 28) for (i = 0; i < n; i++) if (nu(i) < 0) D[i] = 0;
+      }
+    }
     /* corte automático entre fundo e logo, ajustado pelo controle de detalhe */
     var hi = new Float64Array(256), tot = 0; for (i = 0; i < n; i++) { var q = Math.min(255, D[i] | 0); hi[q]++; tot += q; }
     var sb = 0, wb = 0, best = 0, ot = 40; for (i = 0; i < 256; i++) { wb += hi[i]; if (!wb) continue; if (wb >= n) break; sb += i * hi[i]; var df = sb / wb - (tot - sb) / (n - wb), va = wb * (n - wb) * df * df; if (va > best) { best = va; ot = i; } }
