@@ -2,11 +2,20 @@
   'use strict';
   var WA = '5581991854554';
   var API_FOTO = 'https://porto-api.samuelbernardopaixao09.workers.dev/foto-site';
+  var API_PEDIDO = 'https://porto-api.samuelbernardopaixao09.workers.dev/pedido-site';
   var SEND_TO = 'AW-17233842364/aKUACKHW5sgdELyh3plA';
   var $ = function (s, c) { return (c || document).querySelector(s); };
   var $$ = function (s, c) { return [].slice.call((c || document).querySelectorAll(s)); };
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   function conv() { try { gtag('event', 'conversion', { send_to: SEND_TO }); } catch (e) {} }
+  /* cópia do pedido para o servidor. Nunca atrasa nem bloqueia o WhatsApp: se falhar, o pedido segue normal.
+     text/plain evita a consulta prévia de CORS e keepalive termina o envio mesmo se a página mudar */
+  function copia(o, fotos) {
+    try {
+      var p = Object.assign({}, o, { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 10), fotos: fotos, pagina: location.pathname });
+      fetch(API_PEDIDO, { method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(p), keepalive: true }).catch(function () {});
+    } catch (e) {}
+  }
   function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
   var y = $('#ano'); if (y) y.textContent = new Date().getFullYear();
 
@@ -384,6 +393,7 @@
       var o = collect();
       var msg = 'Olá! Vim pelo site e gostaria de um orçamento.\n\n' + rows(o, true).map(function (r) { return '*' + r[0] + ':* ' + r[1]; }).join('\n');
       conv();
+      copia(o, fotos.map(function (f) { return f.url; }).filter(Boolean));
       var url = 'https://wa.me/' + WA + '?text=' + encodeURIComponent(msg);
       var w = window.open(url, '_blank');
       if (w) { try { w.opener = null; } catch (err) {} } else window.location.href = url;
