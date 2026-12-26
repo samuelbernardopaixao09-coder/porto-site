@@ -18,7 +18,7 @@
   });
 
   /* topo, progresso de rolagem, WhatsApp flutuante, menu ativo */
-  var bar = $('.scroll-progress span'), top = $('.topbar'), wa = $('#waFloat');
+  var bar = $('.scroll-progress span'), top = $('.topbar'), wa = $('#waFloat'), orc = $('#wizard');
   var links = $$('.nav a'), secs = links.map(function (a) { return $(a.getAttribute('href')); });
   var ticking = false;
   function onScroll() {
@@ -26,6 +26,7 @@
     if (bar) bar.style.transform = 'scaleX(' + (h > 0 ? sy / h : 0) + ')';
     top.classList.toggle('solid', sy > 40);
     if (wa) wa.classList.toggle('show', sy > innerHeight * 0.5);
+    if (wa && orc) { var ro = orc.getBoundingClientRect(); wa.classList.toggle('no-form', innerWidth < 1000 && ro.top < innerHeight * 0.7 && ro.bottom > innerHeight * 0.3); }
     var cur = -1;
     secs.forEach(function (s, i) { if (s && s.getBoundingClientRect().top < 140) cur = i; });
     links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });

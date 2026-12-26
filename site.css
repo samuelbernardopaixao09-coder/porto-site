@@ -525,3 +525,13 @@ html,body{overflow-x:clip}
 .ft-lc{align-self:start;border:1px solid rgba(255,255,255,.3);background:none;color:#fff;border-radius:999px;padding:9px 14px;font:inherit;font-size:13px;cursor:pointer}.ft-lc[hidden]{display:none}
 .ft-b{display:flex;justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:#171c25;padding:8px 0 2px}.ft-b .btn:disabled{opacity:.45;cursor:default}
 @media(max-width:760px){.ft-c{padding:14px}.ft-g{grid-template-columns:minmax(0,1fr);gap:12px}.ft-a{width:min(100%,calc(40dvh * var(--r,1)))}.ft-v{min-height:110px}.ft-v canvas{max-height:120px}.ft-b .btn{flex:1}}
+
+/* ajustes-celular (26/12): nada cortado em tela estreita, sem zoom automático do iPhone, WhatsApp flutuante fora do formulário */
+.sim>*,.quote-wrap>*{min-width:0}
+@media(max-width:1000px){.sim,.quote-wrap{grid-template-columns:minmax(0,1fr)}}
+.wz-pane dd,.wz-pane dt{overflow-wrap:anywhere;min-width:0}
+@media(max-width:1000px){.inp,select.inp,textarea.inp{font-size:16px}}
+@media(max-width:430px){.wz-nav{gap:8px}.wz-nav .btn{padding-inline:16px;min-width:0}}
+@media(max-width:380px){.wz-nav button[type=submit] svg{display:none}.wz-nav .btn{font-size:14px;padding-inline:14px}}
+.q-dots{gap:0;margin-left:-4px}.q-dots button,.q-dots button[aria-selected="true"]{box-sizing:content-box;height:4px;padding:14px 4px;background-clip:content-box}
+.wa-float.no-form{transform:translateY(120px);pointer-events:none}
