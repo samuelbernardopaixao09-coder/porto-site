@@ -100,9 +100,15 @@
     return out;
   }
 
+  /* logo enviado pelo cliente → as mesmas formas do letreiro */
+  function logoShapes(logo, placa) {
+    var V = function (p) { return p.map(function (q) { return new THREE.Vector2(q[0], q[1]); }); };
+    return logo.formas.filter(function (f) { return !placa || f.fora; }).map(function (f) { var sh = new THREE.Shape(V(f.p)); if (!placa) sh.holes = f.furos.map(function (q) { return new THREE.Path(V(q)); }); return sh; });
+  }
+
   function create(container, onError) {
     var W = 16, H = 8, D = 0.7;
-    var renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    var renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
     var mobile = matchMedia('(max-width:700px)').matches;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2));
     renderer.outputEncoding = THREE.sRGBEncoding;
@@ -151,6 +157,7 @@
     var signGroup = new THREE.Group(); signGroup.position.z = 0.09; scene.add(signGroup);
     var faceMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.0 });
     var sideMat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.0 });
+    var logoMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.0 }), logoTex = null, logoTexDe = null;
     var haloMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false });
     var spacerMat = new THREE.MeshStandardMaterial({ color: '#888', metalness: .6, roughness: .4 });
     var halo = null;
@@ -162,8 +169,8 @@
     composer.addPass(bloom);
     composer.addPass(new THREE.ShaderPass(THREE.GammaCorrectionShader));
 
-    var state = { l1: 'Sua Marca', l2: '', estilo: 'caixa', cor: '#ffffff', fachada: 'porcelanato', aceso: false, size: 82 };
-    var mix = 0, mixTarget = 0; /* 0 = dia/apagado, 1 = noite/aceso */
+    var state = { l1: 'Sua Marca', l2: '', estilo: 'caixa', cor: '#ffffff', fachada: 'porcelanato', aceso: false, size: 82, logo: null, logoCor: true, placa: false };
+    var larg = 11, alt = 2, mix = 0, mixTarget = 0; /* 0 = dia/apagado, 1 = noite/aceso */
     var fontRef;
 
     function disposeGroup() {
@@ -172,26 +179,26 @@
     }
     function build() {
       disposeGroup();
-      var lines = [state.l1 || 'Sua Marca'];
+      var lines = [state.logo ? { logo: state.logo } : (state.l1 || 'Sua Marca')];
       if (state.l2) lines.push(state.l2);
       var depth = { caixa: 0.16, backlight: 0.12, neon: 0.05, aco: 0.1 }[state.estilo];
       var standoff = state.estilo === 'backlight' ? 0.16 : 0.03;
       var allGeo = [], haloGeo = [], y = 0, widths = [];
       lines.forEach(function (txt, i) {
-        var scale = i === 0 ? 1 : 0.58, shapes = lineShapes(fontRef, txt);
+        var scale = i === 0 ? 1 : 0.58, ehLogo = !!txt.logo, shapes = ehLogo ? logoShapes(txt.logo, state.placa) : lineShapes(fontRef, txt);
         if (!shapes.length) return;
         var g = new THREE.ExtrudeGeometry(shapes, { depth: depth, curveSegments: mobile ? 6 : 9, bevelEnabled: state.estilo !== 'neon', bevelThickness: 0.012, bevelSize: 0.008, bevelSegments: 2 });
         g.computeBoundingBox();
         var bb = g.boundingBox, w = bb.max.x - bb.min.x, dx = -bb.min.x - w / 2;
         g.translate(dx, 0, 0); g.scale(scale, scale, 1);
-        y -= (i === 0 ? 0.74 : 0.6) * (i === 0 ? 1 : 1);
+        g.ehLogo = ehLogo; y -= ehLogo ? bb.max.y : i === 0 ? 0.74 : 0.6;
         g.translate(0, y, 0);
         allGeo.push(g); widths.push(w * scale);
-        haloGeo.push({ txt: txt, dx: dx, y: y, s: scale });
+        haloGeo.push({ txt: txt, dx: dx, y: y, s: scale, shapes: ehLogo ? shapes : null });
         y -= 0.2;
       });
       allGeo.forEach(function (g) {
-        var mesh = new THREE.Mesh(g, [faceMat, sideMat]); mesh.castShadow = true; mesh.receiveShadow = true; mesh.position.z = standoff; signGroup.add(mesh);
+        var mesh = new THREE.Mesh(g, [g.ehLogo ? logoMat : faceMat, sideMat]); mesh.castShadow = true; mesh.receiveShadow = true; mesh.position.z = standoff; signGroup.add(mesh);
       });
       if (state.estilo === 'backlight' && allGeo.length) {
         /* halo difuso desenhado na parede (não uma cópia nítida das letras) */
@@ -202,6 +209,11 @@
           var c = document.createElement('canvas'); c.width = Math.max(4, Math.ceil((x1 - x0) * res)); c.height = Math.max(4, Math.ceil((y1 - y0) * res));
           var g2 = c.getContext('2d'); g2.fillStyle = '#fff';
           haloGeo.forEach(function (L) {
+            if (L.shapes) {
+              var pl = new Path2D();
+              L.shapes.forEach(function (sh) { [sh].concat(sh.holes).forEach(function (cc) { cc.getPoints(1).forEach(function (q, qi) { var qx = ((q.x + L.dx) * L.s - x0) * res, qy = (y1 - (q.y * L.s + L.y)) * res; if (qi) pl.lineTo(qx, qy); else pl.moveTo(qx, qy); }); pl.closePath(); }); });
+              g2.fill(pl, 'evenodd'); return;
+            }
             var pth = new Path2D(), cmds = fontRef.getPath(L.txt, 0, 0, 1, { kerning: true }).commands;
             var X = function (x) { return ((x + L.dx) * L.s - x0) * res; }, Y = function (yy) { return (y1 - (-yy * L.s + L.y)) * res; };
             cmds.forEach(function (c) {
@@ -226,6 +238,7 @@
       /* espaçadores visíveis de lado (como na instalação real) */
       if (state.estilo !== 'neon') {
         allGeo.forEach(function (g) {
+          if (g.ehLogo) return;
           g.computeBoundingBox(); var b = g.boundingBox, n = Math.max(2, Math.round((b.max.x - b.min.x) / 0.9));
           for (var k = 0; k < n; k++) {
             var cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, standoff + 0.09, 6), spacerMat);
@@ -237,9 +250,10 @@
       signGroup.scale.set(1, 1, 1); signGroup.position.y = 0; signGroup.updateMatrixWorld(true);
       var box = new THREE.Box3().setFromObject(signGroup), sz = box.getSize(new THREE.Vector3());
       var target = (W * 0.86) * (state.size / 100), s = Math.min(target / Math.max(sz.x, 0.01), (H * 0.62) / Math.max(sz.y, 0.01));
-      signGroup.scale.set(s, s, s); signGroup.updateMatrixWorld(true);
+      signGroup.scale.set(s, s, s); if (halo) halo.position.z = -0.07 / s; signGroup.updateMatrixWorld(true); /* luz sempre na frente da parede */
       box.setFromObject(signGroup);
       signGroup.position.y += -(box.min.y + box.max.y) / 2 + 0.4;
+      larg = box.max.x - box.min.x; alt = box.max.y - box.min.y; enquadra();
       materials();
     }
     function materials() {
@@ -250,12 +264,22 @@
       else if (state.estilo === 'backlight') { faceMat.color.copy(c); sideMat.color.copy(c); faceMat.metalness = sideMat.metalness = 0.4; faceMat.envMap = sideMat.envMap = env; }
       else if (state.estilo === 'neon') { faceMat.color.copy(c); sideMat.color.copy(c); }
       else { faceMat.color.set('#d9dde2'); sideMat.color.set('#c3c8cf'); faceMat.metalness = sideMat.metalness = 1; faceMat.roughness = 0.22; sideMat.roughness = 0.3; faceMat.envMap = sideMat.envMap = env; }
-      faceMat.needsUpdate = sideMat.needsUpdate = true;
+      /* frente do logo: com as cores da imagem ou com a cor escolhida */
+      logoMat.color.copy(faceMat.color); logoMat.metalness = faceMat.metalness; logoMat.roughness = faceMat.roughness; logoMat.envMap = faceMat.envMap; logoMat.map = logoMat.emissiveMap = null;
+      if (usaImagem()) {
+        var cvT = state.logo.tex[state.placa ? 'placa' : 'recorte'], uv = state.logo.uv;
+        if (logoTexDe !== cvT) { if (logoTex) logoTex.dispose(); logoTex = new THREE.CanvasTexture(cvT); logoTex.encoding = THREE.sRGBEncoding; logoTex.anisotropy = 8; logoTexDe = cvT; }
+        logoTex.repeat.set(uv.rx, uv.ry); logoTex.offset.set(uv.ox * uv.rx, uv.oy * uv.ry); logoTex.needsUpdate = true;
+        logoMat.map = logoMat.emissiveMap = logoTex; logoMat.color.set('#ffffff'); logoMat.metalness = 0; logoMat.envMap = null;
+        if (state.estilo !== 'caixa') sideMat.color.set(state.logo.cor);
+      }
+      logoMat.needsUpdate = faceMat.needsUpdate = sideMat.needsUpdate = true;
       var tex = wallTexture(state.fachada); tex.repeat.set(state.fachada === 'madeira' ? 3 : 2, state.fachada === 'madeira' ? 1.5 : 2);
       if (wallMat.map) wallMat.map.dispose(); wallMat.map = tex; wallMat.color.set('#ffffff'); wallMat.needsUpdate = true;
       lights();
     }
-    function glowColor() { var c = new THREE.Color(state.cor); return c.getHSL({}).l < 0.15 ? new THREE.Color('#ffffff') : c; }
+    function usaImagem() { return !!(state.logo && state.logoCor && state.estilo !== 'aco'); }
+    function glowColor() { var c = new THREE.Color(usaImagem() ? state.logo.cor : state.cor); return c.getHSL({}).l < 0.15 ? new THREE.Color('#ffffff') : c; }
     function lights() {
       var k = mix, gc = glowColor();
       scene.background.copy(dayBg).lerp(nightBg, k); scene.fog.color.copy(scene.background);
@@ -266,6 +290,7 @@
       else if (state.estilo === 'neon') { faceGlow = 2.4; sideGlow = 1.6; washI = 1.4; }
       else { washI = 0.6; }
       faceMat.emissive.copy(state.estilo === 'caixa' ? gc : gc); faceMat.emissiveIntensity = faceGlow * k;
+      logoMat.emissive.copy(usaImagem() ? new THREE.Color('#ffffff') : gc); logoMat.emissiveIntensity = (usaImagem() ? faceGlow * 0.8 : faceGlow) * k; logoMat.envMapIntensity = 1 - 0.92 * k;
       sideMat.emissive.copy(gc); sideMat.emissiveIntensity = sideGlow * k;
       haloMat.color.copy(gc).multiplyScalar(2.6); haloMat.opacity = haloOp * k; haloMat.blending = THREE.AdditiveBlending;
       if (halo) { halo.visible = haloOp > 0; }
@@ -278,6 +303,8 @@
 
     /* câmera inicial e movimento automático */
     var sph = new THREE.Spherical(11, 1.5, -0.3), idle = true, t0 = performance.now();
+    /* afasta a câmera o bastante para o letreiro inteiro caber na tela */
+    function enquadra() { if (!sph) return; var meio = Math.tan(camera.fov * Math.PI / 360) * camera.aspect; sph.radius = Math.max(11, Math.min(16.5, (larg / 2 + 0.7) / meio + larg * 0.16, 99)); sph.radius = Math.max(sph.radius, Math.min(16.5, (alt / 2 + 1.1) / Math.tan(camera.fov * Math.PI / 360))); if (idle) placeCam(); }
     function placeCam() { var v = new THREE.Vector3().setFromSpherical(sph).add(controls.target); camera.position.copy(v); camera.lookAt(controls.target); }
     placeCam(); controls.update();
     controls.addEventListener('start', function () { idle = false; container.classList.add('touched'); });
@@ -285,7 +312,7 @@
     function resize() {
       var w = container.clientWidth, h = container.clientHeight; if (!w || !h) return;
       renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(w, h);
-      camera.aspect = w / h; camera.fov = w / h < 1 ? 52 : 38; camera.updateProjectionMatrix();
+      camera.aspect = w / h; camera.fov = w / h < 1 ? 52 : 38; camera.updateProjectionMatrix(); enquadra();
     }
     var ro = window.ResizeObserver ? new ResizeObserver(resize) : null; if (ro) ro.observe(container); else window.addEventListener('resize', resize);
 
@@ -306,10 +333,18 @@
     return {
       start: function (font) { fontRef = font; resize(); build(); loop(); },
       update: function (s) {
-        var rebuild = s.l1 !== state.l1 || s.l2 !== state.l2 || s.estilo !== state.estilo || s.size !== state.size;
-        var mat = s.cor !== state.cor || s.fachada !== state.fachada;
+        var rebuild = s.l1 !== state.l1 || s.l2 !== state.l2 || s.estilo !== state.estilo || s.size !== state.size || s.logo !== state.logo || s.placa !== state.placa;
+        var mat = s.cor !== state.cor || s.fachada !== state.fachada || s.logoCor !== state.logoCor;
         Object.assign(state, s); mixTarget = state.aceso ? 1 : 0;
         if (rebuild) build(); else if (mat) materials(); else lights();
+      },
+      /* foto do projeto, de frente e um pouco de lado */
+      foto: function () {
+        var pos = camera.position.clone(), alvo = new THREE.Spherical(sph.radius, 1.5, -0.35); camera.position.copy(new THREE.Vector3().setFromSpherical(alvo).add(controls.target)); camera.lookAt(controls.target);
+        if (mix > 0.01) composer.render(); else renderer.render(scene, camera);
+        var o = renderer.domElement, cv = document.createElement('canvas'); cv.width = o.width; cv.height = o.height; cv.getContext('2d').drawImage(o, 0, 0);
+        camera.position.copy(pos); camera.lookAt(controls.target);
+        return new Promise(function (ok) { cv.toBlob(ok, 'image/jpeg', 0.9); });
       },
       reset: function () { idle = true; t0 = performance.now(); container.classList.remove('touched'); }
     };

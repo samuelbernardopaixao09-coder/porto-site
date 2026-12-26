@@ -478,3 +478,33 @@ html,body{overflow-x:clip}
 .tb-note{font-size:12px;color:var(--muted);margin-top:8px;display:none}
 .tbanner.arte .tb-note{display:block}
 .tbanner.arte .tb-title{display:none}
+
+/* fotos no orçamento */
+.fotos{display:flex;flex-wrap:wrap;gap:10px}
+.foto-add,.foto{position:relative;width:96px;height:96px;border-radius:14px;flex:none}
+.foto-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:1.5px dashed rgba(255,255,255,.3);background:rgba(255,255,255,.04);font-size:12.5px;font-weight:600;text-align:center;cursor:pointer;transition:border-color .2s,background .2s}
+.foto-add:hover,.foto-add.solta{border-color:var(--cyan);background:rgba(30,160,230,.12)}
+.foto-add:focus-within{outline:3px solid var(--cyan);outline-offset:2px}
+.foto-add input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.foto-add svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.foto-add[hidden]{display:none}
+.foto{overflow:hidden;background:rgba(255,255,255,.08)}
+.foto img{width:100%;height:100%;object-fit:cover;display:block}
+.foto .st{position:absolute;left:0;right:0;bottom:0;padding:4px;border:0;background:rgba(8,12,18,.82);color:#fff;font:600 11.5px/1.3 inherit;font-family:inherit;text-align:center;width:100%}
+.foto.ok .st{color:#7ee2a8}.foto.erro .st{color:#ffb4b4;cursor:pointer;text-decoration:underline}
+.foto .rm{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(8,12,18,.82);color:#fff;font-size:15px;line-height:1;cursor:pointer}
+
+/* logo em 3D no simulador */
+.simlogo-add{position:relative;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;border:1.5px dashed rgba(255,255,255,.32);background:rgba(255,255,255,.04);cursor:pointer;transition:border-color .2s,background .2s}
+.simlogo-add:hover,.simlogo-add.solta{border-color:var(--cyan);background:rgba(30,160,230,.12)}.simlogo-add:focus-within{outline:3px solid var(--cyan);outline-offset:2px}
+.simlogo-add input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.simlogo-add svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.simlogo-add b{display:block;font-size:14.5px;font-weight:600}.simlogo-add small{color:rgba(255,255,255,.65);font-size:12.5px}
+.simlogo-on{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.06);font-size:14px}
+.simlogo-on img{width:64px;height:44px;object-fit:contain;background:#fff;border-radius:8px;padding:3px;flex:none}.simlogo-on span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.simlogo-on button{border:1px solid rgba(255,255,255,.3);background:none;color:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer}
+.simlogo [hidden],.sim-panel [hidden]{display:none!important}.simlogo .chips{margin-top:10px}
+.simlogo-msg{margin:8px 0 0;font-size:13px;color:rgba(255,255,255,.75)}.simlogo-msg:empty{display:none}.simlogo-msg.erro{color:#ffb4b4}
+.swatches .sw-logo{width:auto;padding:0 12px;border-radius:999px;background:conic-gradient(from 90deg,#1ea0e6,#2bb673,#f4b400,#e63946,#1ea0e6);color:#fff;font:700 12.5px Inter,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+#simSalvar{margin-top:20px}
+@media(min-width:1000px){.sim{align-items:start}.sim-stage{position:sticky;top:84px;height:auto!important;min-height:0!important;aspect-ratio:4/3;max-height:calc(100vh - 110px)}}

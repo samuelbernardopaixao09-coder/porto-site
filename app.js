@@ -1,6 +1,7 @@
 (function () {
   'use strict';
   var WA = '5581991854554';
+  var API_FOTO = 'https://porto-api.samuelbernardopaixao09.workers.dev/foto-site';
   var SEND_TO = 'AW-17233842364/aKUACKHW5sgdELyh3plA';
   var $ = function (s, c) { return (c || document).querySelector(s); };
   var $$ = function (s, c) { return [].slice.call((c || document).querySelectorAll(s)); };
@@ -87,7 +88,7 @@
 
   /* ---------- SIMULADOR (3D com reserva em 2D) ---------- */
   var stage = $('#simStage'), sign = $('#simSign'), text = $('#simText'), text2 = $('#simText2'), input = $('#simInput'), input2 = $('#simInput2'), size = $('#simSize');
-  var sim = { l1: '', l2: '', estilo: 'caixa', cor: '#ffffff', fachada: 'porcelanato', aceso: false, size: 82 };
+  var sim = { l1: '', l2: '', estilo: 'caixa', cor: '#ffffff', fachada: 'porcelanato', aceso: false, size: 82, logo: null, logoCor: true, placa: false }, logoArq = null;
   var labels = { caixa: 'Letra caixa', backlight: 'Backlight (iluminação por trás)', neon: 'Neon LED', aco: 'Aço escovado' };
   var walls = { porcelanato: 'Porcelanato', grafite: 'ACM grafite', branco: 'ACM branco', madeira: 'Ripado de madeira', concreto: 'Concreto' };
   var colors = { '#ffffff': 'Branco', '#1ea0e6': 'Azul', '#e63946': 'Vermelho', '#f4b400': 'Amarelo', '#2bb673': 'Verde', '#111111': 'Preto' };
@@ -100,7 +101,7 @@
     var hcap = (sign.parentElement.clientHeight * 0.62) / ((+getComputedStyle(sign).getPropertyValue('--size') || 82) * (sim.l2 ? 1.5 : 1));
     sign.style.setProperty('--fit', Math.min(base, hcap).toFixed(3));
   }
-  function view() { return { l1: sim.l1 || 'Sua Marca', l2: sim.l2, estilo: sim.estilo, cor: sim.cor, fachada: sim.fachada, aceso: sim.aceso, size: sim.size }; }
+  function view() { return { l1: sim.l1 || 'Sua Marca', l2: sim.l2, estilo: sim.estilo, cor: sim.cor, fachada: sim.fachada, aceso: sim.aceso, size: sim.size, logo: sim.logo, logoCor: sim.logoCor, placa: sim.placa }; }
   function renderSim() {
     if (!stage) return;
     text.textContent = sim.l1 || 'Sua Marca'; text2.textContent = sim.l2;
@@ -116,11 +117,38 @@
     g.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
       $$('button', g).forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); });
-      sim[key] = b.dataset.v; renderSim();
+      if (key === 'cor') { sim.logoCor = b.dataset.v === 'logo'; if (!sim.logoCor) sim.cor = b.dataset.v; } else if (key === 'placa') sim.placa = b.dataset.v === '1'; else sim[key] = b.dataset.v;
+      renderSim();
     });
   }
   if (stage) {
-    radios('#simStyle', 'estilo'); radios('#simColor', 'cor'); radios('#simWall', 'fachada');
+    radios('#simStyle', 'estilo'); radios('#simColor', 'cor'); radios('#simWall', 'fachada'); radios('#simPlaca', 'placa');
+    /* logo do cliente em 3D */
+    var lIn = $('#simLogoIn'), lAdd = $('#simLogoAdd'), lOn = $('#simLogoOn'), lMsg = $('#simLogoMsg'), lCor = $('#simCorLogo'), lVez = 0;
+    function diz(t, er) { lMsg.textContent = t; lMsg.classList.toggle('erro', !!er); }
+    function marca(g, v) { $$('button', $(g)).forEach(function (x) { x.setAttribute('aria-checked', String(x.dataset.v === v)); }); }
+    function tiraLogo() {
+      lVez++; sim.logo = null; sim.placa = false; logoArq = null; sim.logoCor = true; lOn.hidden = true; lAdd.hidden = false; lCor.hidden = true; $('#simPlaca').hidden = true; $('#simSalvar').hidden = true;
+      $('#simNomeLb').textContent = 'Ou digite o nome da empresa'; marca('#simColor', sim.cor); marca('#simPlaca', '0'); diz(''); renderSim();
+    }
+    function poeLogo(file) {
+      if (!file) return; if (!api3d) { diz(window.Porto3D && Porto3D.supported() ? 'O 3D ainda está carregando. Tente de novo em instantes.' : 'Este aparelho não abre o 3D. Envie o logo no orçamento.', true); return; }
+      var vez = ++lVez; diz('Criando o 3D…');
+      setTimeout(function () {
+        PortoLogo.ler(file).then(function (lg) {
+          if (vez !== lVez) return;
+          sim.logo = lg; sim.logoCor = true; sim.placa = false; logoArq = file; marca('#simPlaca', '0');
+          var im = $('#simLogoImg'); if (im.src) URL.revokeObjectURL(im.src); im.src = URL.createObjectURL(file); $('#simLogoNome').textContent = file.name;
+          lOn.hidden = false; lAdd.hidden = true; lCor.hidden = false; marca('#simColor', 'logo'); $('#simPlaca').hidden = !lg.temFuro; $('#simSalvar').hidden = false;
+          $('#simNomeLb').textContent = 'Nome da empresa (vai no pedido)'; diz('Pronto! Gire o letreiro para ver de lado.'); renderSim();
+          if (matchMedia('(max-width:900px)').matches) stage.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+        }).catch(function (e) { if (vez === lVez) diz(e && e.codigo ? e.message : 'Não consegui criar o 3D dessa imagem.', true); });
+      }, 30);
+    }
+    lIn.addEventListener('change', function () { poeLogo(lIn.files[0]); lIn.value = ''; });
+    ['dragover', 'dragleave', 'drop'].forEach(function (ev) { lAdd.addEventListener(ev, function (e) { e.preventDefault(); lAdd.classList.toggle('solta', ev === 'dragover'); if (ev === 'drop') poeLogo(e.dataTransfer.files[0]); }); });
+    $('#simLogoRm').addEventListener('click', tiraLogo);
+    $('#simSalvar').addEventListener('click', function () { api3d.foto().then(function (b) { var l = document.createElement('a'); l.href = URL.createObjectURL(b); l.download = 'meu-letreiro-porto.jpg'; document.body.appendChild(l); l.click(); l.remove(); }); });
     var deb;
     function typed() { sim.l1 = input.value.trim(); sim.l2 = input2.value.trim(); clearTimeout(deb); deb = setTimeout(renderSim, api3d ? 180 : 0); }
     input.addEventListener('input', typed); input2.addEventListener('input', typed);
@@ -146,8 +174,9 @@
     $('#sim3d').addEventListener('pointerdown', function () { $('#sim3d').classList.add('touched'); });
 
     $('#simQuote').addEventListener('click', function () {
-      var nome = sim.l1 || 'sem nome';
-      var desc = 'Simulação: "' + nome + (sim.l2 ? ' / ' + sim.l2 : '') + '" · ' + labels[sim.estilo] + ' · letras ' + (colors[sim.cor] || sim.cor).toLowerCase() + ' · fachada ' + walls[sim.fachada].toLowerCase();
+      var nome = sim.l1 || (sim.logo ? 'logo enviado' : 'sem nome');
+      if (sim.logo) api3d.foto().then(function (b) { var l = [new File([b], 'projeto-3d.jpg', { type: 'image/jpeg' })]; if (logoArq) l.push(logoArq); wizard.fotos(l); });
+      var desc = 'Simulação: "' + nome + (sim.l2 ? ' / ' + sim.l2 : '') + '" · ' + labels[sim.estilo] + (sim.logo ? ' · ' + (sim.placa ? 'placa inteira' : 'recortado') : '') + ' · ' + (sim.logo && sim.logoCor ? 'cores do logo' : 'letras ' + (colors[sim.cor] || sim.cor).toLowerCase()) + ' · fachada ' + walls[sim.fachada].toLowerCase();
       wizard.prefill({ servico: ['Letreiro / fachada'], detalhes: desc, empresa: sim.l1, iluminacao: sim.estilo === 'aco' ? '' : 'Sim' });
       $('#orcamento').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
     });
@@ -211,7 +240,7 @@
 
   /* ---------- ORÇAMENTO GUIADO ---------- */
   var wizard = (function () {
-    var form = $('#wizard'); if (!form) return { prefill: function () {} };
+    var form = $('#wizard'); if (!form) return { prefill: function () {}, fotos: function () {} };
     var panes = $$('.wz-pane', form), stepsLi = $$('.wz-steps li', form), barFill = $('.wz-bar span', form);
     var back = $('#wzBack'), next = $('#wzNext'), send = $('#wzSend'), step = 1, KEY = 'porto_orcamento';
     var data = store(KEY) || {};
@@ -240,7 +269,6 @@
       var f = new FormData(form), o = {};
       o.servico = f.getAll('servico');
       ['unidades', 'cidade', 'largura', 'altura', 'detalhes', 'nome', 'empresa', 'telefone', 'email', 'segmento'].forEach(function (k) { o[k] = (f.get(k) || '').toString().trim(); });
-      o.fotos = !!f.get('fotos');
       o.iluminacao = data.iluminacao || ''; o.prazo = data.prazo || '';
       return o;
     }
@@ -249,9 +277,58 @@
       if (!o) return;
       $$('input[name="servico"]', form).forEach(function (c) { c.checked = (o.servico || []).indexOf(c.value) > -1; });
       ['unidades', 'cidade', 'largura', 'altura', 'detalhes', 'nome', 'empresa', 'telefone', 'email', 'segmento'].forEach(function (k) { var el = form.elements[k]; if (el && o[k] != null && o[k] !== '') el.value = o[k]; });
-      if (form.elements.fotos) form.elements.fotos.checked = !!o.fotos;
       $$('.chips.sel', form).forEach(function (g) { setChip(g, o[g.dataset.name] || ''); });
     }
+    /* fotos: diminui no aparelho, sobe para o servidor da Porto e o link vai na mensagem do WhatsApp */
+    var fotos = [], fIn = $('#fotoIn'), fAdd = $('#fotoAdd'), fMsg = $('#fotoMsg'), MAXF = 4;
+    function fotosTexto(link) {
+      var ok = fotos.filter(function (f) { return f.url; }), ruim = fotos.length - ok.length;
+      if (!link) return fotos.length ? ok.length + (ok.length === 1 ? ' foto anexada' : ' fotos anexadas') + (ruim ? ' · ' + ruim + ' não subiu, envie no WhatsApp' : '') : '';
+      return ok.map(function (f) { return f.url; }).join('\n') + (ruim ? (ok.length ? '\n' : '') + 'Vou enviar ' + (ruim === 1 ? 'uma foto' : ruim + ' fotos') + ' aqui' : '');
+    }
+    function reduz(file) {
+      return new Promise(function (sim, nao) {
+        var u = URL.createObjectURL(file), im = new Image();
+        im.onerror = function () { URL.revokeObjectURL(u); nao(new Error('formato')); };
+        im.onload = function () {
+          var lado = 1600, q = .82;
+          (function tenta() {
+            var k = Math.min(1, lado / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas');
+            cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k));
+            var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
+            cv.toBlob(function (b) {
+              if (b && b.size > 650000 && lado > 700) { lado = Math.round(lado * .8); q = Math.max(.6, q - .06); return tenta(); }
+              URL.revokeObjectURL(u); if (b) sim(b); else nao(new Error('foto'));
+            }, 'image/jpeg', q);
+          })();
+        };
+        im.src = u;
+      });
+    }
+    function estado(f, cl, tx) { f.el.className = 'foto ' + cl; f.st.textContent = tx; f.st.disabled = cl !== 'erro'; }
+    function sobe(f) {
+      estado(f, 'indo', 'Enviando…'); f.indo = true;
+      f.p = (f.blob ? Promise.resolve(f.blob) : reduz(f.file)).then(function (b) {
+        f.blob = b; var ct = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ct) ct.abort(); }, 30000);
+        return fetch(API_FOTO, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: b, signal: ct ? ct.signal : undefined }).then(function (r) { return r.json(); }).finally(function () { clearTimeout(tm); });
+      }).then(function (j) { if (!j.ok) throw new Error(j.erro); f.url = j.url; estado(f, 'ok', '✓ Pronta'); })
+        .catch(function (e) { estado(f, 'erro', e && e.message === 'formato' ? 'Não abriu' : 'Tentar de novo'); fMsg.textContent = e && e.message === 'formato' ? 'Não consegui abrir essa imagem. Tente outra ou envie no WhatsApp.' : 'A foto não subiu. Toque em "Tentar de novo" ou envie no WhatsApp.'; })
+        .then(function () { f.indo = false; if (step === 4) review(); });
+    }
+    function poeFotos(lista) {
+      [].slice.call(lista).forEach(function (file) {
+        if (!/^image\//.test(file.type)) { fMsg.textContent = 'Escolha um arquivo de imagem.'; return; }
+        if (fotos.length >= MAXF) { fMsg.textContent = 'São até 4 fotos. As outras você envia no WhatsApp.'; return; }
+        var f = { file: file, url: '' }, d = document.createElement('div'), im = document.createElement('img'), st = document.createElement('button'), rm = document.createElement('button');
+        im.alt = 'Foto ' + (fotos.length + 1); im.src = URL.createObjectURL(file); st.type = rm.type = 'button'; st.className = 'st'; rm.className = 'rm'; rm.textContent = '✕'; rm.setAttribute('aria-label', 'Tirar esta foto');
+        f.el = d; f.st = st; d.appendChild(im); d.appendChild(st); d.appendChild(rm); $('#fotos').insertBefore(d, fAdd);
+        st.onclick = function () { if (!f.indo && !f.url) sobe(f); };
+        rm.onclick = function () { fotos.splice(fotos.indexOf(f), 1); d.remove(); URL.revokeObjectURL(im.src); fAdd.hidden = false; };
+        fotos.push(f); fAdd.hidden = fotos.length >= MAXF; sobe(f);
+      });
+    }
+    fIn.addEventListener('change', function () { poeFotos(fIn.files); fIn.value = ''; });
+    ['dragover', 'dragleave', 'drop'].forEach(function (ev) { fAdd.addEventListener(ev, function (e) { e.preventDefault(); fAdd.classList.toggle('solta', ev === 'dragover'); if (ev === 'drop') poeFotos(e.dataTransfer.files); }); });
     restore(data);
     form.addEventListener('input', save); form.addEventListener('change', save);
 
@@ -265,11 +342,11 @@
       return ok;
     }
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-    function rows(o) {
+    function rows(o, link) {
       var med = (o.largura || o.altura) ? (o.largura || '?') + ' m × ' + (o.altura || '?') + ' m' : '';
       return [
         ['Serviço', o.servico.join(', ')], ['Unidades', o.unidades], ['Local', o.cidade], ['Medida', med],
-        ['Iluminação', o.iluminacao], ['Prazo', o.prazo], ['Detalhes', o.detalhes], ['Fotos do local', o.fotos ? 'Vou enviar no WhatsApp' : ''],
+        ['Iluminação', o.iluminacao], ['Prazo', o.prazo], ['Detalhes', o.detalhes], ['Fotos', fotosTexto(link)],
         ['Nome', o.nome], ['Empresa', o.empresa], ['WhatsApp', o.telefone], ['E-mail', o.email], ['Segmento', o.segmento]
       ].filter(function (r) { return r[1]; });
     }
@@ -292,8 +369,13 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (!valid(1) || !valid(2) || !valid(3)) return;
+      if (fotos.some(function (f) { return f.indo; })) {
+        var tx = send.innerHTML; send.disabled = true; send.textContent = 'Enviando a foto…';
+        Promise.all(fotos.map(function (f) { return f.p; })).then(function () { send.disabled = false; send.innerHTML = tx; });
+        return;
+      }
       var o = collect();
-      var msg = 'Olá! Vim pelo site e gostaria de um orçamento.\n\n' + rows(o).map(function (r) { return '*' + r[0] + ':* ' + r[1]; }).join('\n');
+      var msg = 'Olá! Vim pelo site e gostaria de um orçamento.\n\n' + rows(o, true).map(function (r) { return '*' + r[0] + ':* ' + r[1]; }).join('\n');
       conv();
       var url = 'https://wa.me/' + WA + '?text=' + encodeURIComponent(msg);
       var w = window.open(url, '_blank', 'noopener');
@@ -303,7 +385,10 @@
     });
 
     show(1, 0);
+    var doSim = [];
     return {
+      /* projeto 3D e logo do simulador entram como fotos do pedido (troca os anteriores) */
+      fotos: function (l) { doSim.forEach(function (f) { if (fotos.indexOf(f) > -1) $('.rm', f.el).click(); }); var antes = fotos.slice(); poeFotos(l); doSim = fotos.filter(function (f) { return antes.indexOf(f) < 0; }); },
       prefill: function (o) {
         if (o.servico) $$('input[name="servico"]', form).forEach(function (c) { if (o.servico.indexOf(c.value) > -1) c.checked = true; });
         if (o.detalhes) form.elements.detalhes.value = o.detalhes;

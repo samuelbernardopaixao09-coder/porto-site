@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;600;700;800&display=swap">
 <link rel="preload" as="image" href="img/porto-fachada-4k.webp">
-<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="site.css?v=logo1">
 <script async src="https://www.googletagmanager.com/gtag/js?id=AW-17233842364"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','AW-17233842364');</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"LocalBusiness","name":"Porto Comunicação","description":"Comunicação visual corporativa: letreiros, fachadas, sinalização e totens com fabricação própria.","telephone":"+55 81 99185-4554","email":"comercial@portocomunicacao.com","address":{"@type":"PostalAddress","streetAddress":"Rua Antônio Guedes de Araújo, 71","addressLocality":"Recife","addressRegion":"PE","addressCountry":"BR"},"url":"https://portocomunicacao.com/","sameAs":["https://www.instagram.com/porto_comunicacao_pe"]}</script>
@@ -128,7 +128,7 @@
     <div class="head head-light reveal">
       <p class="eyebrow">Simulador de letreiro</p>
       <h2>Seu letreiro em 3D, aceso e de todos os ângulos</h2>
-      <p class="lead">Digite o nome, escolha o estilo e a cor, gire a fachada e acenda o letreiro para ver como fica à noite. Prévia ilustrativa — o projeto final é desenhado pela nossa equipe com as medidas do seu local.</p>
+      <p class="lead">Envie o seu logo ou digite o nome, escolha o estilo e a cor, gire a fachada e acenda o letreiro para ver como fica à noite. Prévia ilustrativa — o projeto final é desenhado pela nossa equipe com as medidas do seu local.</p>
     </div>
     <div class="sim reveal">
       <div class="sim-stage" id="simStage" data-wall="porcelanato" data-mode="dia">
@@ -148,7 +148,17 @@
         <button type="button" class="sim-light" id="simLight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span>Acender letreiro</span></button>
       </div>
       <div class="sim-panel">
-        <label class="fl" for="simInput">Nome da empresa</label>
+        <p class="fl" id="simLogoLb">Seu logo em 3D (opcional)</p>
+        <div class="simlogo" id="simLogo">
+          <label class="simlogo-add" id="simLogoAdd"><input type="file" id="simLogoIn" accept="image/*" aria-labelledby="simLogoLb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M8 9l4-4 4 4M4 16v3h16v-3"/></svg><span><b>Enviar imagem do logo</b><small>PNG ou JPG, em fundo liso</small></span></label>
+          <div class="simlogo-on" id="simLogoOn" hidden><img id="simLogoImg" alt="Seu logo"><span id="simLogoNome"></span><button type="button" id="simLogoRm">Tirar</button></div>
+          <div class="chips" role="radiogroup" aria-label="Formato do logo" id="simPlaca" hidden>
+            <button type="button" role="radio" aria-checked="true" data-v="0">Recortado</button>
+            <button type="button" role="radio" aria-checked="false" data-v="1">Placa inteira</button>
+          </div>
+          <p class="simlogo-msg" id="simLogoMsg" role="status"></p>
+        </div>
+        <label class="fl" for="simInput" id="simNomeLb">Ou digite o nome da empresa</label>
         <input id="simInput" class="inp" type="text" maxlength="22" placeholder="Ex.: Mercado Boa Vista" autocomplete="organization">
         <label class="fl" for="simInput2">Segunda linha (opcional)</label>
         <input id="simInput2" class="inp" type="text" maxlength="34" placeholder="Ex.: Supermercado · Desde 1998">
@@ -161,6 +171,7 @@
         </div>
         <p class="fl">Cor das letras</p>
         <div class="swatches" role="radiogroup" aria-label="Cor das letras" id="simColor">
+          <button type="button" role="radio" aria-checked="false" data-v="logo" class="sw-logo" id="simCorLogo" hidden>Do logo</button>
           <button type="button" role="radio" aria-checked="true" data-v="#ffffff" style="--c:#ffffff" aria-label="Branco"></button>
           <button type="button" role="radio" aria-checked="false" data-v="#1ea0e6" style="--c:#1ea0e6" aria-label="Azul"></button>
           <button type="button" role="radio" aria-checked="false" data-v="#e63946" style="--c:#e63946" aria-label="Vermelho"></button>
@@ -178,6 +189,7 @@
         </div>
         <label class="fl" for="simSize">Tamanho na fachada</label>
         <input id="simSize" type="range" min="60" max="100" value="82" class="range">
+        <button type="button" class="btn btn-ghost-dark btn-block" id="simSalvar" hidden>Salvar imagem do projeto</button>
         <button type="button" class="btn btn-primary btn-block" id="simQuote">Quero um orçamento deste letreiro <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       </div>
     </div>
@@ -320,7 +332,7 @@
       <p class="lead">Responda 4 passos rápidos. No final, seu pedido chega organizado no WhatsApp comercial da Porto e nossa equipe retorna em até 24 horas úteis.</p>
       <ul class="quote-points">
         <li>Sem cadastro e sem compromisso</li>
-        <li>Fotos e medidas do local você envia depois, no WhatsApp</li>
+        <li>Envie a foto do projeto ou do local junto com o pedido</li>
         <li>Atendimento direto com a equipe técnica</li>
       </ul>
     </div>
@@ -364,7 +376,11 @@
         <div class="chips sel" data-name="prazo"><button type="button" data-v="Urgente">Urgente</button><button type="button" data-v="Até 30 dias">Até 30 dias</button><button type="button" data-v="30 a 60 dias">30 a 60 dias</button><button type="button" data-v="Sem pressa">Sem pressa</button></div>
         <label class="fl" for="qObs">Detalhes (opcional)</label>
         <textarea id="qObs" name="detalhes" class="inp" rows="3" placeholder="Ex.: fachada de 8 m, letra caixa iluminada, já temos a logo em vetor"></textarea>
-        <label class="check"><input type="checkbox" name="fotos" value="sim"> Tenho fotos ou medidas do local para enviar</label>
+        <p class="fl" id="fotoLb">Fotos do projeto ou do local (opcional, até 4)</p>
+        <div class="fotos" id="fotos" role="group" aria-labelledby="fotoLb">
+          <label class="foto-add" id="fotoAdd"><input type="file" id="fotoIn" accept="image/*" multiple><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Adicionar foto</span></label>
+        </div>
+        <p class="hint" id="fotoMsg" role="status">A foto vai no pedido para o nosso comercial, por um link que só abre para quem o tem.</p>
         <p class="err" data-err="2">Informe a cidade da instalação.</p>
       </fieldset>
 
@@ -431,8 +447,9 @@
   <button type="button" class="lb-next" aria-label="Próxima">›</button>
 </div>
 
-<script src="sign3d.js" defer></script>
+<script src="logo3d.js?v=1" defer></script>
+<script src="sign3d.js?v=logo1" defer></script>
 <script src="totem3d.js" defer></script>
-<script src="app.js" defer></script>
+<script src="app.js?v=logo1" defer></script>
 </body>
 </html>
