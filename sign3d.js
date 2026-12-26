@@ -157,7 +157,7 @@
     var signGroup = new THREE.Group(); signGroup.position.z = 0.09; scene.add(signGroup);
     var faceMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.0 });
     var sideMat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.0 });
-    var logoMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.0 }), logoTex = null, logoTexDe = null, placaMat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
+    var logoMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.0 }), logoTex = null, logoTexDe = null, ladoMat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0, vertexColors: true }), placaMat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
     var haloMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false });
     var spacerMat = new THREE.MeshStandardMaterial({ color: '#888', metalness: .6, roughness: .4 });
     var halo = null;
@@ -191,6 +191,12 @@
         var scale = i === 0 ? 1 : 0.58, ehLogo = !!txt.logo, shapes = ehLogo ? logoShapes(txt.logo) : lineShapes(fontRef, txt);
         if (!shapes.length) return;
         var g = new THREE.ExtrudeGeometry(shapes, { depth: depth, curveSegments: mobile ? 6 : 9, bevelEnabled: state.estilo !== 'neon', bevelThickness: ehLogo ? Math.min(0.012, tr * 0.12) : 0.012, bevelSize: ehLogo ? Math.min(0.006, tr * 0.08) : 0.008, bevelOffset: ehLogo ? -Math.min(0.006, tr * 0.08) : 0, bevelSegments: 2 });
+        if (ehLogo) {
+          /* lateral de cada parte na cor dela, um pouco mais escura */
+          var nv = g.attributes.position.count, vc = new Float32Array(nv * 3), nf = -1;
+          g.groups.forEach(function (gr) { if (gr.materialIndex === 0) nf++; var cf = new THREE.Color().fromArray(txt.logo.formas[Math.min(nf, txt.logo.formas.length - 1)].cor).convertSRGBToLinear().multiplyScalar(0.6); for (var vi = gr.start; vi < gr.start + gr.count; vi++) { vc[vi * 3] = cf.r; vc[vi * 3 + 1] = cf.g; vc[vi * 3 + 2] = cf.b; } });
+          g.setAttribute('color', new THREE.BufferAttribute(vc, 3));
+        }
         g.computeBoundingBox();
         var bb = g.boundingBox, w = bb.max.x - bb.min.x, dx = -bb.min.x - w / 2;
         g.translate(dx, 0, 0); g.scale(scale, scale, 1);
@@ -201,7 +207,7 @@
         y -= 0.2;
       });
       allGeo.forEach(function (g) {
-        var mesh = new THREE.Mesh(g, [g.ehLogo ? logoMat : faceMat, sideMat]); mesh.castShadow = true; mesh.receiveShadow = true; mesh.position.z = standoff + (g.ehLogo && chapa ? chapa : 0); signGroup.add(mesh);
+        var mesh = new THREE.Mesh(g, [g.ehLogo ? logoMat : faceMat, g.ehLogo && usaImagem() ? ladoMat : sideMat]); mesh.castShadow = true; mesh.receiveShadow = true; mesh.position.z = standoff + (g.ehLogo && chapa ? chapa : 0); signGroup.add(mesh);
       });
       if (chapa && allGeo.length && allGeo[0].ehLogo) {
         /* placa de fundo na cor do fundo da imagem */
@@ -283,7 +289,7 @@
         if (logoTexDe !== cvT) { if (logoTex) logoTex.dispose(); logoTex = new THREE.CanvasTexture(cvT); logoTex.encoding = THREE.sRGBEncoding; logoTex.anisotropy = 8; logoTexDe = cvT; }
         logoTex.repeat.set(uv.rx, uv.ry); logoTex.offset.set(uv.ox * uv.rx, uv.oy * uv.ry); logoTex.needsUpdate = true;
         logoMat.map = logoMat.emissiveMap = logoTex; logoMat.color.setScalar(0.92); logoMat.metalness = 0; logoMat.envMap = null;
-        sideMat.color.set(state.logo.cor).convertSRGBToLinear().multiplyScalar(0.62); sideMat.metalness = 0; sideMat.envMap = null;
+        ladoMat.needsUpdate = true;
       }
       logoMat.needsUpdate = faceMat.needsUpdate = sideMat.needsUpdate = true;
       var tex = wallTexture(state.fachada); tex.repeat.set(state.fachada === 'madeira' ? 3 : 2, state.fachada === 'madeira' ? 1.5 : 2);
@@ -345,7 +351,7 @@
     return {
       start: function (font) { fontRef = font; resize(); build(); loop(); },
       update: function (s) {
-        var rebuild = s.l1 !== state.l1 || s.l2 !== state.l2 || s.estilo !== state.estilo || s.size !== state.size || s.logo !== state.logo || s.placa !== state.placa;
+        var rebuild = s.l1 !== state.l1 || s.l2 !== state.l2 || s.estilo !== state.estilo || s.size !== state.size || s.logo !== state.logo || s.placa !== state.placa || (state.logo && s.logoCor !== state.logoCor);
         var mat = s.cor !== state.cor || s.fachada !== state.fachada || s.logoCor !== state.logoCor;
         Object.assign(state, s); mixTarget = state.aceso ? 1 : 0;
         if (rebuild) build(); else if (mat) materials(); else lights();

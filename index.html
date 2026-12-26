@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;600;700;800&display=swap">
 <link rel="preload" as="image" href="img/porto-fachada-4k.webp">
-<link rel="stylesheet" href="site.css?v=logo2">
+<link rel="stylesheet" href="site.css?v=logo3">
 <script async src="https://www.googletagmanager.com/gtag/js?id=AW-17233842364"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','AW-17233842364');</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"LocalBusiness","name":"Porto Comunicação","description":"Comunicação visual corporativa: letreiros, fachadas, sinalização e totens com fabricação própria.","telephone":"+55 81 99185-4554","email":"comercial@portocomunicacao.com","address":{"@type":"PostalAddress","streetAddress":"Rua Antônio Guedes de Araújo, 71","addressLocality":"Recife","addressRegion":"PE","addressCountry":"BR"},"url":"https://portocomunicacao.com/","sameAs":["https://www.instagram.com/porto_comunicacao_pe"]}</script>
@@ -150,8 +150,8 @@
       <div class="sim-panel">
         <p class="fl" id="simLogoLb">Seu logo em 3D (opcional)</p>
         <div class="simlogo" id="simLogo">
-          <label class="simlogo-add" id="simLogoAdd"><input type="file" id="simLogoIn" accept="image/*" aria-labelledby="simLogoLb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M8 9l4-4 4 4M4 16v3h16v-3"/></svg><span><b>Enviar imagem do logo</b><small>PNG ou JPG, em fundo liso</small></span></label>
-          <div class="simlogo-on" id="simLogoOn" hidden><img id="simLogoImg" alt="Seu logo"><span id="simLogoNome"></span><button type="button" id="simLogoRm">Tirar</button></div>
+          <label class="simlogo-add" id="simLogoAdd"><input type="file" id="simLogoIn" accept="image/*" aria-labelledby="simLogoLb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M8 9l4-4 4 4M4 16v3h16v-3"/></svg><span><b>Enviar logo ou foto</b><small>Arquivo do logo, foto do cartão, da placa ou da fachada</small></span></label>
+          <div class="simlogo-on" id="simLogoOn" hidden><img id="simLogoImg" alt="Seu logo"><span id="simLogoNome"></span><button type="button" id="simLogoAj">Recortar</button><button type="button" id="simLogoRm">Tirar</button></div>
           <div class="chips" role="radiogroup" aria-label="Formato do logo" id="simPlaca" hidden>
             <button type="button" role="radio" aria-checked="true" data-v="0">Só o logo</button>
             <button type="button" role="radio" aria-checked="false" data-v="1">Com placa de fundo</button>
@@ -447,9 +447,10 @@
   <button type="button" class="lb-next" aria-label="Próxima">›</button>
 </div>
 
-<script src="logo3d.js?v=2" defer></script>
-<script src="sign3d.js?v=logo2" defer></script>
+<script src="logo3d.js?v=3" defer></script>
+<script src="fotoui.js?v=1" defer></script>
+<script src="sign3d.js?v=logo3" defer></script>
 <script src="totem3d.js" defer></script>
-<script src="app.js?v=logo2" defer></script>
+<script src="app.js?v=logo3" defer></script>
 </body>
 </html>

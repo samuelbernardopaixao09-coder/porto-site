@@ -131,16 +131,21 @@
       lVez++; sim.logo = null; sim.placa = false; logoArq = null; sim.logoCor = true; lOn.hidden = true; lAdd.hidden = false; lCor.hidden = true; $('#simPlaca').hidden = true; $('#simSalvar').hidden = true;
       $('#simNomeLb').textContent = 'Ou digite o nome da empresa'; marca('#simColor', sim.cor); marca('#simPlaca', '0'); diz(''); renderSim();
     }
-    function poeLogo(file) {
+    function poeLogo(file, comoFoto) {
       if (!file) return; if (!api3d) { diz(window.Porto3D && Porto3D.supported() ? 'O 3D ainda está carregando. Tente de novo em instantes.' : 'Este aparelho não abre o 3D. Envie o logo no orçamento.', true); return; }
       var vez = ++lVez; diz('Criando o 3D…');
       setTimeout(function () {
-        PortoLogo.ler(file).then(function (lg) {
+        (comoFoto ? PortoLogo.abrir(file).then(function (im) { return PortoFoto.marcar(im); }) : PortoLogo.ler(file).catch(function (e) {
+          /* foto: abre a tela para marcar o logo */
+          if (vez !== lVez || !e || !e.imagem || e.codigo === 'pequena') throw e;
+          return PortoFoto.marcar(e.imagem);
+        })).then(function (lg) {
           if (vez !== lVez) return;
+          if (!lg) { diz(sim.logo ? 'Pronto! Gire o letreiro para ver de lado.' : ''); return; }
           sim.logo = lg; sim.logoCor = true; sim.placa = false; logoArq = file; marca('#simPlaca', '0');
           var im = $('#simLogoImg'); if (im.src) URL.revokeObjectURL(im.src); im.src = URL.createObjectURL(file); $('#simLogoNome').textContent = file.name;
           lOn.hidden = false; lAdd.hidden = true; lCor.hidden = false; marca('#simColor', 'logo'); $('#simPlaca').hidden = false; $('#simSalvar').hidden = false;
-          $('#simNomeLb').textContent = 'Nome da empresa (vai no pedido)'; diz(lg.pequena ? 'Pronto! A imagem é pequena, então refiz o contorno. Com uma maior ou em PNG grande, fica ainda mais nítido.' : 'Pronto! Gire o letreiro para ver de lado.'); renderSim();
+          $('#simNomeLb').textContent = 'Nome da empresa (vai no pedido)'; $('#simLogoAj').textContent = lg.foto ? 'Ajustar a foto' : 'Recortar'; diz(lg.foto ? 'Pronto! Se quiser melhorar, toque em Ajustar a foto.' : lg.pequena ? 'Pronto! A imagem é pequena, então refiz o contorno. Com uma maior ou em PNG grande, fica ainda mais nítido.' : 'Pronto! Gire o letreiro para ver de lado.'); renderSim();
           if (matchMedia('(max-width:900px)').matches) stage.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
         }).catch(function (e) { if (vez === lVez) diz(e && e.codigo ? e.message : 'Não consegui criar o 3D dessa imagem.', true); });
       }, 30);
@@ -148,6 +153,7 @@
     lIn.addEventListener('change', function () { poeLogo(lIn.files[0]); lIn.value = ''; });
     ['dragover', 'dragleave', 'drop'].forEach(function (ev) { lAdd.addEventListener(ev, function (e) { e.preventDefault(); lAdd.classList.toggle('solta', ev === 'dragover'); if (ev === 'drop') poeLogo(e.dataTransfer.files[0]); }); });
     $('#simLogoRm').addEventListener('click', tiraLogo);
+    $('#simLogoAj').addEventListener('click', function () { if (logoArq) poeLogo(logoArq, true); });
     $('#simSalvar').addEventListener('click', function () { api3d.foto().then(function (b) { var l = document.createElement('a'); l.href = URL.createObjectURL(b); l.download = 'meu-letreiro-porto.jpg'; document.body.appendChild(l); l.click(); l.remove(); }); });
     var deb;
     function typed() { sim.l1 = input.value.trim(); sim.l2 = input2.value.trim(); clearTimeout(deb); deb = setTimeout(renderSim, api3d ? 180 : 0); }

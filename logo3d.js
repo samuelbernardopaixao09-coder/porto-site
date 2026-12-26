@@ -90,6 +90,62 @@
   function dentro(q, p) { var c = false; for (var i = 0, j = p.length - 1; i < p.length; j = i++) if (((p[i][1] > q[1]) !== (p[j][1] > q[1])) && (q[0] < (p[j][0] - p[i][0]) * (q[1] - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0])) c = !c; return c; }
 
   var RUIDO = 20; /* diferença mínima para contar como traço */
+  /* ---------- FOTO: endireita pelos 4 cantos, tira luz desigual e sombra, e deixa o fundo liso ---------- */
+  function resolve(A, b) { var n = b.length, i, j, k; for (i = 0; i < n; i++) { var m = i; for (j = i + 1; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[m][i])) m = j; var t = A[i]; A[i] = A[m]; A[m] = t; t = b[i]; b[i] = b[m]; b[m] = t; if (Math.abs(A[i][i]) < 1e-12) A[i][i] = 1e-12; for (j = i + 1; j < n; j++) { var f = A[j][i] / A[i][i]; for (k = i; k < n; k++) A[j][k] -= f * A[i][k]; b[j] -= f * b[i]; } } for (i = n - 1; i >= 0; i--) { for (j = i + 1; j < n; j++) b[i] -= A[i][j] * b[j]; b[i] /= A[i][i]; } return b; }
+  /* cantos: [sup.esq, sup.dir, inf.dir, inf.esq] de 0 a 1 ; detalhe: 0 (menos) a 100 (mais) */
+  function limpaFoto(im, cantos, detalhe, toques) {
+    var iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, k = Math.min(1, 2600 / Math.max(iw, ih)), sw = Math.round(iw * k), sh = Math.round(ih * k), i, j, c, x, y, p;
+    var sc = document.createElement('canvas'); sc.width = sw; sc.height = sh; var sg = sc.getContext('2d', { willReadFrequently: true }); sg.drawImage(im, 0, 0, sw, sh); var sp = sg.getImageData(0, 0, sw, sh).data;
+    var Q = cantos.map(function (q) { return [q[0] * (sw - 1), q[1] * (sh - 1)]; }), L = function (a, b) { return Math.hypot(Q[a][0] - Q[b][0], Q[a][1] - Q[b][1]); };
+    var w = Math.max(L(0, 1), L(3, 2)), h = Math.max(L(0, 3), L(1, 2)); if (w < 40 || h < 20) throw erro('pequena', 'O recorte ficou muito pequeno. Marque uma área maior.');
+    var e = Math.min(1, 1300 / Math.max(w, h)); w = Math.round(w * e); h = Math.round(h * e); var n = w * h;
+    var A = [], b = [], U = [[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]];
+    for (i = 0; i < 4; i++) { var u = U[i][0], v = U[i][1], X = Q[i][0], Y = Q[i][1]; A.push([u, v, 1, 0, 0, 0, -u * X, -v * X]); b.push(X); A.push([0, 0, 0, u, v, 1, -u * Y, -v * Y]); b.push(Y); }
+    var H = resolve(A, b), C = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      var z = H[6] * x + H[7] * y + 1, fx = Math.max(0, Math.min(sw - 1.001, (H[0] * x + H[1] * y + H[2]) / z)), fy = Math.max(0, Math.min(sh - 1.001, (H[3] * x + H[4] * y + H[5]) / z)), x0 = fx | 0, y0 = fy | 0, a1 = fx - x0, b1 = fy - y0, o = (y0 * sw + x0) * 4;
+      for (c = 0; c < 3; c++) C[c][y * w + x] = (sp[o + c] * (1 - a1) + sp[o + 4 + c] * a1) * (1 - b1) + (sp[o + sw * 4 + c] * (1 - a1) + sp[o + sw * 4 + 4 + c] * a1) * b1;
+    }
+    C = C.map(function (v) { return borra(v, w, h, 0.8); });
+    /* superfície do fundo: começa pela borda do recorte e vai incluindo o que combina com ela */
+    function base(x, y) { var X = 2 * x / w - 1, Y = 2 * y / h - 1; return [1, X, Y, X * X, X * Y, Y * Y]; }
+    var passo = Math.max(1, Math.round(Math.sqrt(n / 14000))), am = []; for (y = 0; y < h; y += passo) for (x = 0; x < w; x += passo) am.push([y * w + x, base(x, y), Math.min(x, w - 1 - x) < w * 0.05 || Math.min(y, h - 1 - y) < h * 0.07]);
+    var co = null;
+    function valor(cf, B) { var s = 0; for (var q = 0; q < 6; q++) s += cf[q] * B[q]; return s; }
+    function ajusta(sel) { return [0, 1, 2].map(function (c) { var M = [], t = [0, 0, 0, 0, 0, 0]; for (var q = 0; q < 6; q++) M.push([0, 0, 0, 0, 0, 0]); sel.forEach(function (a) { for (var q = 0; q < 6; q++) { t[q] += a[1][q] * C[c][a[0]]; for (var z = 0; z < 6; z++) M[q][z] += a[1][q] * a[1][z]; } }); for (q = 0; q < 6; q++) M[q][q] += (q ? 0.02 : 1e-6) * sel.length; return resolve(M, t); }); }
+    function res(a) { var s = 0; for (var c = 0; c < 3; c++) { var d = C[c][a[0]] - valor(co[c], a[1]); s += d * d; } return Math.sqrt(s); }
+    var sel = am.filter(function (a) { return a[2]; }), med = [0, 1, 2].map(function (c) { var v = sel.map(function (a) { return C[c][a[0]]; }).sort(function (a, b) { return a - b; }); return v[v.length >> 1]; });
+    co = med.map(function (m) { return [m, 0, 0, 0, 0, 0]; });
+    var lim = 70, sig = 10;
+    for (i = 0; i < 6; i++) { var bons = (i < 2 ? sel : am).filter(function (a) { return res(a) < lim; }); if (bons.length < 40) break; co = ajusta(bons); var rs = bons.map(res).sort(function (a, b) { return a - b; }); sig = Math.max(3, rs[rs.length >> 1] * 1.2); lim = Math.max(16, Math.min(55, sig * 3.2)); }
+    /* cores que a pessoa tocou no logo (média em volta do toque) */
+    var tq = (toques || []).map(function (t) { var X = Math.round(t[0] * (sw - 1)), Y = Math.round(t[1] * (sh - 1)), R = Math.max(1, Math.round(Math.max(sw, sh) / 700)), s = [0, 0, 0], q = 0; for (var j = -R; j <= R; j++) for (var i = -R; i <= R; i++) { var a = X + i, b = Y + j; if (a < 0 || b < 0 || a >= sw || b >= sh) continue; for (var c = 0; c < 3; c++) s[c] += sp[(b * sw + a) * 4 + c]; q++; } return s.map(function (v) { return v / q; }); });
+    var D = new Float32Array(n), m2 = [0, 0, 0], perto = tq.length ? new Float32Array(n) : null;
+    for (c = 0; c < 3; c++) { m2[c] = Math.max(0, Math.min(255, co[c][0])); }
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) { p = y * w + x; var B = base(x, y), s2 = 0; if (perto) { var mn = 1e9; for (j = 0; j < tq.length; j++) mn = Math.min(mn, Math.hypot(C[0][p] - tq[j][0], C[1][p] - tq[j][1], C[2][p] - tq[j][2])); perto[p] = mn; } for (c = 0; c < 3; c++) { var d = C[c][p] - valor(co[c], B); C[c][p] = d; s2 += d * d; } D[p] = Math.sqrt(s2); if (perto) D[p] = 255 * D[p] / Math.max(1, D[p] + 2.2 * perto[p]) * Math.min(1, D[p] / 14) * Math.max(0, Math.min(1, (125 - perto[p]) / 45)); }
+    /* corte automático entre fundo e logo, ajustado pelo controle de detalhe */
+    var hi = new Float64Array(256), tot = 0; for (i = 0; i < n; i++) { var q = Math.min(255, D[i] | 0); hi[q]++; tot += q; }
+    var sb = 0, wb = 0, best = 0, ot = 40; for (i = 0; i < 256; i++) { wb += hi[i]; if (!wb) continue; if (wb >= n) break; sb += i * hi[i]; var df = sb / wb - (tot - sb) / (n - wb), va = wb * (n - wb) * df * df; if (va > best) { best = va; ot = i; } }
+    var dt = (detalhe == null ? 50 : detalhe) / 100, th = perto ? 175 - 95 * dt : Math.max(sig * 1.6, 12, ot * (1.45 - 0.9 * dt)), Dm = borra(D, w, h, Math.max(0.8, Math.max(w, h) / 900));
+    /* junta as partes, tira grãos e o que encosta na borda do recorte (sobra da foto) */
+    var on = new Uint8Array(n), rot = new Int32Array(n), pil = new Int32Array(n), na = 0, guarda = [0], areas = [];
+    for (i = 0; i < n; i++) on[i] = Dm[i] > th ? 1 : 0;
+    for (i = 0; i < n; i++) if (on[i] && !rot[i]) {
+      na++; var tp = 0, ar = 0, bor = false, soma = 0; pil[tp++] = i; rot[i] = na;
+      while (tp) { p = pil[--tp]; ar++; soma += Dm[p]; x = p % w; y = (p / w) | 0; if (x < 2 || y < 2 || x > w - 3 || y > h - 3) bor = true; var vz = [x ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y ? p - w : -1, y < h - 1 ? p + w : -1]; for (j = 0; j < 4; j++) if (vz[j] >= 0 && on[vz[j]] && !rot[vz[j]]) { rot[vz[j]] = na; pil[tp++] = vz[j]; } }
+      areas.push([na, ar, bor, soma / ar]); guarda.push(0);
+    }
+    var maior = areas.reduce(function (a, b) { return b[2] ? a : Math.max(a, b[1]); }, 0), minA = Math.max(n * 0.00012, maior * 0.004 * (1.6 - 1.2 * dt), 12), dentro = 0;
+    areas.sort(function (a, b) { return b[1] - a[1]; }).forEach(function (a) { if (!a[2] && a[1] >= minA && dentro < 260) { guarda[a[0]] = 1; dentro++; } });
+    if (!dentro) throw erro('vazio', 'Não consegui separar o logo do fundo. Marque os cantos mais perto do logo, com um pouco de fundo em volta.');
+    var out = document.createElement('canvas'); out.width = w; out.height = h; var og = out.getContext('2d'), od = og.createImageData(w, h), O = od.data, alfa = new Float32Array(n);
+    for (i = 0; i < n; i++) alfa[i] = rot[i] && guarda[rot[i]] ? 1 : 0;
+    alfa = borra(alfa, w, h, Math.max(0.9, Math.max(w, h) / 800));
+    for (i = 0; i < n; i++) { for (c = 0; c < 3; c++) O[i * 4 + c] = Math.max(0, Math.min(255, m2[c] + C[c][i])); O[i * 4 + 3] = Math.round(255 * alfa[i]); }
+    og.putImageData(od, 0, 0); out.corFundo = m2; return out;
+  }
+  function daFoto(im, cantos, detalhe, toques) { var c = limpaFoto(im, cantos, detalhe, toques), l = processa(c); l.fundo = '#' + c.corFundo.map(function (z) { return ('0' + Math.round(z).toString(16)).slice(-2); }).join(''); l.foto = true; return l; }
+
   function processa(im) {
     var iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, k0 = Math.min(1, 1800 / Math.max(iw, ih)), w0 = Math.round(iw * k0), h0 = Math.round(ih * k0), i, x, y;
     if (Math.max(w0, h0) < 60) throw erro('pequena', 'A imagem é muito pequena. Use uma maior.');
@@ -142,15 +198,17 @@
     }
     for (var z = 0; z < fim; z++) { p = fila[z]; x = p % w; var vz = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p >= w ? p - w : -1, p < n - w ? p + w : -1]; for (c = 0; c < 4; c++) { var t = vz[c]; if (t >= 0 && !bom[t]) { bom[t] = 1; d[t * 4] = d[p * 4]; d[t * 4 + 1] = d[p * 4 + 1]; d[t * 4 + 2] = d[p * 4 + 2]; fila[fim++] = t; } } }
     tg.putImageData(o, 0, 0);
+    /* cor de cada parte, para a lateral combinar */
+    cs.filter(function (c) { return c.prof % 2 === 0; }).forEach(function (c, i) { var m = [0, 0, 0], pas = Math.max(1, Math.floor(c.p.length / 60)), t = 0; for (var j = 0; j < c.p.length; j += pas) { var a = (Math.max(0, Math.min(h - 1, Math.round(c.p[j][1]))) * w + Math.max(0, Math.min(w - 1, Math.round(c.p[j][0])))) * 4; for (var z = 0; z < 3; z++) m[z] += d[a + z]; t++; } formas[i].cor = m.map(function (v) { return v / t / 255; }); });
     function hex(v) { return '#' + v.map(function (z) { return ('0' + Math.round(Math.max(0, Math.min(255, z))).toString(16)).slice(-2); }).join(''); }
     return { formas: formas, tex: tx, cor: hex(so.map(function (v) { return v / Math.max(1, q); })), fundo: bg ? hex(bg) : '#ffffff',
       traco: 2 * ar / Math.max(per, 1) / U, larg: (x1 - x0) / U, alt: (y1 - y0) / U, pecas: formas.length, pequena: Math.max(lw, lh) < 450,
       /* posição da textura: u = (x + ox) * rx ; v = (y + oy) * ry */
       uv: { rx: U / w, ry: U / h, ox: x0 / U, oy: (h - y1) / U } };
   }
-  window.PortoLogo = { ler: function (file) {
+  window.PortoLogo = { abrir: carrega, foto: daFoto, ler: function (file) {
     if (!file || !/^image\//.test(file.type)) return Promise.reject(erro('formato', 'Escolha uma imagem, em PNG ou JPG.'));
     if (file.size > 20 * 1024 * 1024) return Promise.reject(erro('grande', 'A imagem passa de 20 MB. Use uma menor.'));
-    return carrega(file).then(processa);
+    return carrega(file).then(function (im) { try { return processa(im); } catch (e) { e.imagem = im; throw e; } });
   } };
 })();
