@@ -101,9 +101,9 @@
   }
 
   /* logo enviado pelo cliente → as mesmas formas do letreiro */
-  function logoShapes(logo, placa) {
+  function logoShapes(logo) {
     var V = function (p) { return p.map(function (q) { return new THREE.Vector2(q[0], q[1]); }); };
-    return logo.formas.filter(function (f) { return !placa || f.fora; }).map(function (f) { var sh = new THREE.Shape(V(f.p)); if (!placa) sh.holes = f.furos.map(function (q) { return new THREE.Path(V(q)); }); return sh; });
+    return logo.formas.map(function (f) { var sh = new THREE.Shape(V(f.p)); sh.holes = f.furos.map(function (q) { return new THREE.Path(V(q)); }); return sh; });
   }
 
   function create(container, onError) {
@@ -125,7 +125,7 @@
     var camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
     var controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false;
-    controls.minDistance = 4.5; controls.maxDistance = 17;
+    controls.minDistance = 3; controls.maxDistance = 17;
     controls.minAzimuthAngle = -1.25; controls.maxAzimuthAngle = 1.25;
     controls.minPolarAngle = 0.95; controls.maxPolarAngle = 1.95;
     controls.rotateSpeed = 0.7;
@@ -157,7 +157,7 @@
     var signGroup = new THREE.Group(); signGroup.position.z = 0.09; scene.add(signGroup);
     var faceMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.0 });
     var sideMat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.0 });
-    var logoMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.0 }), logoTex = null, logoTexDe = null;
+    var logoMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.0 }), logoTex = null, logoTexDe = null, placaMat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
     var haloMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false });
     var spacerMat = new THREE.MeshStandardMaterial({ color: '#888', metalness: .6, roughness: .4 });
     var halo = null;
@@ -183,11 +183,14 @@
       if (state.l2) lines.push(state.l2);
       var depth = { caixa: 0.16, backlight: 0.12, neon: 0.05, aco: 0.1 }[state.estilo];
       var standoff = state.estilo === 'backlight' ? 0.16 : 0.03;
+      /* logo: espessura e distância da parede proporcionais à grossura do traço */
+      var tr = state.logo ? Math.max(0.006, state.logo.traco) : 0, chapa = state.logo && state.placa ? 0.05 : 0;
+      if (tr) { depth = Math.max(0.035, Math.min(depth, tr * 1.6)); standoff = chapa ? standoff : Math.max(0.025, Math.min(standoff, state.estilo === 'backlight' ? Math.max(0.05, tr * 2) : 0.03)); }
       var allGeo = [], haloGeo = [], y = 0, widths = [];
       lines.forEach(function (txt, i) {
-        var scale = i === 0 ? 1 : 0.58, ehLogo = !!txt.logo, shapes = ehLogo ? logoShapes(txt.logo, state.placa) : lineShapes(fontRef, txt);
+        var scale = i === 0 ? 1 : 0.58, ehLogo = !!txt.logo, shapes = ehLogo ? logoShapes(txt.logo) : lineShapes(fontRef, txt);
         if (!shapes.length) return;
-        var g = new THREE.ExtrudeGeometry(shapes, { depth: depth, curveSegments: mobile ? 6 : 9, bevelEnabled: state.estilo !== 'neon', bevelThickness: 0.012, bevelSize: 0.008, bevelSegments: 2 });
+        var g = new THREE.ExtrudeGeometry(shapes, { depth: depth, curveSegments: mobile ? 6 : 9, bevelEnabled: state.estilo !== 'neon', bevelThickness: ehLogo ? Math.min(0.012, tr * 0.12) : 0.012, bevelSize: ehLogo ? Math.min(0.006, tr * 0.08) : 0.008, bevelOffset: ehLogo ? -Math.min(0.006, tr * 0.08) : 0, bevelSegments: 2 });
         g.computeBoundingBox();
         var bb = g.boundingBox, w = bb.max.x - bb.min.x, dx = -bb.min.x - w / 2;
         g.translate(dx, 0, 0); g.scale(scale, scale, 1);
@@ -198,21 +201,30 @@
         y -= 0.2;
       });
       allGeo.forEach(function (g) {
-        var mesh = new THREE.Mesh(g, [g.ehLogo ? logoMat : faceMat, sideMat]); mesh.castShadow = true; mesh.receiveShadow = true; mesh.position.z = standoff; signGroup.add(mesh);
+        var mesh = new THREE.Mesh(g, [g.ehLogo ? logoMat : faceMat, sideMat]); mesh.castShadow = true; mesh.receiveShadow = true; mesh.position.z = standoff + (g.ehLogo && chapa ? chapa : 0); signGroup.add(mesh);
       });
+      if (chapa && allGeo.length && allGeo[0].ehLogo) {
+        /* placa de fundo na cor do fundo da imagem */
+        allGeo[0].computeBoundingBox(); var pb = allGeo[0].boundingBox, fg = Math.max(0.16, (pb.max.x - pb.min.x) * 0.045);
+        var pg = new THREE.BoxGeometry(pb.max.x - pb.min.x + 2 * fg, pb.max.y - pb.min.y + 2 * fg, chapa); pg.translate((pb.min.x + pb.max.x) / 2, (pb.min.y + pb.max.y) / 2, standoff + chapa / 2);
+        placaMat.color.set(state.logo.fundo).convertSRGBToLinear().multiplyScalar(0.85);
+        var pm = new THREE.Mesh(pg, placaMat); pm.castShadow = true; pm.receiveShadow = true; signGroup.add(pm); pg.computeBoundingBox(); haloGeo[0].placa = pg.boundingBox;
+      }
       if (state.estilo === 'backlight' && allGeo.length) {
         /* halo difuso desenhado na parede (não uma cópia nítida das letras) */
-        var ub = new THREE.Box3(); allGeo.forEach(function (g) { g.computeBoundingBox(); ub.union(g.boundingBox); });
+        var ub = new THREE.Box3(); allGeo.forEach(function (g) { g.computeBoundingBox(); ub.union(g.boundingBox); }); if (haloGeo[0] && haloGeo[0].placa) ub.union(haloGeo[0].placa);
         var m = 0.55, x0 = ub.min.x - m, x1 = ub.max.x + m, y0 = ub.min.y - m, y1 = ub.max.y + m;
         /* desfoque por reamostragem: desenha as letras em baixa resolução e amplia (funciona em qualquer navegador) */
         function layer(res) {
           var c = document.createElement('canvas'); c.width = Math.max(4, Math.ceil((x1 - x0) * res)); c.height = Math.max(4, Math.ceil((y1 - y0) * res));
           var g2 = c.getContext('2d'); g2.fillStyle = '#fff';
           haloGeo.forEach(function (L) {
+            if (L.placa) { var b2 = L.placa, m2 = 0.12; g2.fillRect((b2.min.x - m2 - x0) * res, (y1 - b2.max.y - m2) * res, (b2.max.x - b2.min.x + 2 * m2) * res, (b2.max.y - b2.min.y + 2 * m2) * res); return; }
             if (L.shapes) {
               var pl = new Path2D();
+              g2.lineWidth = Math.min(0.05, state.logo.traco) * res; g2.strokeStyle = '#fff'; g2.lineJoin = 'round';
               L.shapes.forEach(function (sh) { [sh].concat(sh.holes).forEach(function (cc) { cc.getPoints(1).forEach(function (q, qi) { var qx = ((q.x + L.dx) * L.s - x0) * res, qy = (y1 - (q.y * L.s + L.y)) * res; if (qi) pl.lineTo(qx, qy); else pl.moveTo(qx, qy); }); pl.closePath(); }); });
-              g2.fill(pl, 'evenodd'); return;
+              g2.fill(pl, 'evenodd'); g2.stroke(pl); return;
             }
             var pth = new Path2D(), cmds = fontRef.getPath(L.txt, 0, 0, 1, { kerning: true }).commands;
             var X = function (x) { return ((x + L.dx) * L.s - x0) * res; }, Y = function (yy) { return (y1 - (-yy * L.s + L.y)) * res; };
@@ -267,11 +279,11 @@
       /* frente do logo: com as cores da imagem ou com a cor escolhida */
       logoMat.color.copy(faceMat.color); logoMat.metalness = faceMat.metalness; logoMat.roughness = faceMat.roughness; logoMat.envMap = faceMat.envMap; logoMat.map = logoMat.emissiveMap = null;
       if (usaImagem()) {
-        var cvT = state.logo.tex[state.placa ? 'placa' : 'recorte'], uv = state.logo.uv;
+        var cvT = state.logo.tex, uv = state.logo.uv;
         if (logoTexDe !== cvT) { if (logoTex) logoTex.dispose(); logoTex = new THREE.CanvasTexture(cvT); logoTex.encoding = THREE.sRGBEncoding; logoTex.anisotropy = 8; logoTexDe = cvT; }
         logoTex.repeat.set(uv.rx, uv.ry); logoTex.offset.set(uv.ox * uv.rx, uv.oy * uv.ry); logoTex.needsUpdate = true;
-        logoMat.map = logoMat.emissiveMap = logoTex; logoMat.color.set('#ffffff'); logoMat.metalness = 0; logoMat.envMap = null;
-        if (state.estilo !== 'caixa') sideMat.color.set(state.logo.cor);
+        logoMat.map = logoMat.emissiveMap = logoTex; logoMat.color.setScalar(0.92); logoMat.metalness = 0; logoMat.envMap = null;
+        sideMat.color.set(state.logo.cor).convertSRGBToLinear().multiplyScalar(0.62); sideMat.metalness = 0; sideMat.envMap = null;
       }
       logoMat.needsUpdate = faceMat.needsUpdate = sideMat.needsUpdate = true;
       var tex = wallTexture(state.fachada); tex.repeat.set(state.fachada === 'madeira' ? 3 : 2, state.fachada === 'madeira' ? 1.5 : 2);
@@ -292,12 +304,12 @@
       faceMat.emissive.copy(state.estilo === 'caixa' ? gc : gc); faceMat.emissiveIntensity = faceGlow * k;
       logoMat.emissive.copy(usaImagem() ? new THREE.Color('#ffffff') : gc); logoMat.emissiveIntensity = (usaImagem() ? faceGlow * 0.8 : faceGlow) * k; logoMat.envMapIntensity = 1 - 0.92 * k;
       sideMat.emissive.copy(gc); sideMat.emissiveIntensity = sideGlow * k;
-      haloMat.color.copy(gc).multiplyScalar(2.6); haloMat.opacity = haloOp * k; haloMat.blending = THREE.AdditiveBlending;
+      haloMat.color.copy(gc).multiplyScalar(2.6 * (state.logo ? Math.min(1, 0.22 + state.logo.traco * 5) : 1)); haloMat.opacity = haloOp * k; haloMat.blending = THREE.AdditiveBlending;
       if (halo) { halo.visible = haloOp > 0; }
       wash.color.copy(gc); wash.intensity = washI * k;
       faceMat.envMapIntensity = sideMat.envMapIntensity = 1 - 0.92 * k;
       glassMat.emissive.set('#ffcf8a'); glassMat.emissiveIntensity = 0.06 * k;
-      bloom.strength = (state.estilo === 'aco' ? 0.15 : 1.15) * k;
+      bloom.strength = (state.estilo === 'aco' ? 0.15 : 1.15) * k * (state.logo ? Math.min(1, 0.35 + state.logo.traco * 5) : 1);
       if (state.estilo === 'aco' && k > 0) { wash.position.set(0, 2.6, 2.2); } else { wash.position.set(0, 0.2, 1.6); }
     }
 

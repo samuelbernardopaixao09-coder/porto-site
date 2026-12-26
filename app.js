@@ -139,8 +139,8 @@
           if (vez !== lVez) return;
           sim.logo = lg; sim.logoCor = true; sim.placa = false; logoArq = file; marca('#simPlaca', '0');
           var im = $('#simLogoImg'); if (im.src) URL.revokeObjectURL(im.src); im.src = URL.createObjectURL(file); $('#simLogoNome').textContent = file.name;
-          lOn.hidden = false; lAdd.hidden = true; lCor.hidden = false; marca('#simColor', 'logo'); $('#simPlaca').hidden = !lg.temFuro; $('#simSalvar').hidden = false;
-          $('#simNomeLb').textContent = 'Nome da empresa (vai no pedido)'; diz('Pronto! Gire o letreiro para ver de lado.'); renderSim();
+          lOn.hidden = false; lAdd.hidden = true; lCor.hidden = false; marca('#simColor', 'logo'); $('#simPlaca').hidden = false; $('#simSalvar').hidden = false;
+          $('#simNomeLb').textContent = 'Nome da empresa (vai no pedido)'; diz(lg.pequena ? 'Pronto! A imagem é pequena, então refiz o contorno. Com uma maior ou em PNG grande, fica ainda mais nítido.' : 'Pronto! Gire o letreiro para ver de lado.'); renderSim();
           if (matchMedia('(max-width:900px)').matches) stage.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
         }).catch(function (e) { if (vez === lVez) diz(e && e.codigo ? e.message : 'Não consegui criar o 3D dessa imagem.', true); });
       }, 30);
@@ -176,7 +176,7 @@
     $('#simQuote').addEventListener('click', function () {
       var nome = sim.l1 || (sim.logo ? 'logo enviado' : 'sem nome');
       if (sim.logo) api3d.foto().then(function (b) { var l = [new File([b], 'projeto-3d.jpg', { type: 'image/jpeg' })]; if (logoArq) l.push(logoArq); wizard.fotos(l); });
-      var desc = 'Simulação: "' + nome + (sim.l2 ? ' / ' + sim.l2 : '') + '" · ' + labels[sim.estilo] + (sim.logo ? ' · ' + (sim.placa ? 'placa inteira' : 'recortado') : '') + ' · ' + (sim.logo && sim.logoCor ? 'cores do logo' : 'letras ' + (colors[sim.cor] || sim.cor).toLowerCase()) + ' · fachada ' + walls[sim.fachada].toLowerCase();
+      var desc = 'Simulação: "' + nome + (sim.l2 ? ' / ' + sim.l2 : '') + '" · ' + labels[sim.estilo] + (sim.logo ? ' · ' + (sim.placa ? 'com placa de fundo' : 'só o logo') : '') + ' · ' + (sim.logo && sim.logoCor ? 'cores do logo' : 'letras ' + (colors[sim.cor] || sim.cor).toLowerCase()) + ' · fachada ' + walls[sim.fachada].toLowerCase();
       wizard.prefill({ servico: ['Letreiro / fachada'], detalhes: desc, empresa: sim.l1, iluminacao: sim.estilo === 'aco' ? '' : 'Sim' });
       $('#orcamento').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
     });
